@@ -548,21 +548,25 @@
       v.scrollIntoView({ block: 'center' });
       await sleep(400);
       tap(v.closest('a, button, [role="button"]') || v.parentElement || v);
-      var btn = await waitFor(function () { return byText(RE_MANUAL_EXTEND); }, 15000);
-      if (!btn) {
+      // Tapping a video opens either the extend box directly, or the video screen with "Manual extend".
+      var found = await waitFor(function () { return findExtendInput() || byText(RE_MANUAL_EXTEND); }, 15000);
+      if (!found) {
         var sec = byText(RE_EXTEND);
-        if (sec) { tap(sec); btn = await waitFor(function () { return byText(RE_MANUAL_EXTEND); }, 4000); }
+        if (sec) { tap(sec); found = await waitFor(function () { return findExtendInput() || byText(RE_MANUAL_EXTEND); }, 4000); }
       }
-      if (!btn) throw 'no "Manual extend" in the video screen';
+      if (!found) throw 'neither the extend box nor "Manual extend" appeared';
     });
   };
 
   R.manualExtend = function (text) {
     return runTask(async function () {
-      var btn = byText(RE_MANUAL_EXTEND);
-      if (!btn) throw 'no "Manual extend" button';
-      tap(btn);
-      var input = await waitFor(findExtendInput, 10000);
+      var input = findExtendInput();
+      if (!input) {
+        var btn = byText(RE_MANUAL_EXTEND);
+        if (!btn) throw 'no extend box and no "Manual extend" button';
+        tap(btn);
+        input = await waitFor(findExtendInput, 10000);
+      }
       if (!input) throw 'no extend text box';
       input.click();
       setText(input, text);
@@ -578,7 +582,14 @@
       if (!accepted) { pressEnter(input); accepted = await waitFor(function () { var x = findExtendInput(); return !x || !has(x, text); }, 6000); }
       if (!accepted) throw 'extend was not accepted';
       await sleep(1500);
-      // Back to the project page.
+      // Back to the project page: close a window that stayed open, then go back if needed.
+      var dlgLeft = topDialog();
+      if (dlgLeft && !onProjectPage()) {
+        var x = Array.prototype.filter.call(dlgLeft.querySelectorAll('button, [role="button"]'), function (b) {
+          return visible(b) && (/close|إغلاق/i.test(b.getAttribute('aria-label') || '') || /^\s*[×✕x]\s*$/i.test(b.textContent || ''));
+        })[0];
+        if (x) { tap(x); await sleep(1000); }
+      }
       if (!onProjectPage()) {
         var close = Array.prototype.filter.call(document.querySelectorAll('button, [role="button"], a'), function (b) {
           return visible(b) && RE_BACK.test((b.getAttribute('aria-label') || '').trim());
