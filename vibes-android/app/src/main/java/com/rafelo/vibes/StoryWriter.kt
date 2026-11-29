@@ -35,8 +35,7 @@ object StoryWriter {
     // ------------------------------------------------------------------ AI (Gemini)
 
     /** Writes the story with Google Gemini. Needs the user's own free API key. */
-    suspend fun withGemini(req: StoryRequest, apiKey: String, model: String): Story = withContext(Dispatchers.IO) {
-        val instruction = """
+    private fun instruction(req: StoryRequest): String = """
 You are a film director writing a short story for an AI video generator (Meta Vibes) that makes ~5–10 second clips.
 The user writes in Arabic or English. Write a complete story with a clear beginning, problem, climax and ending,
 split into exactly ${req.scenes} scenes. Each scene becomes ONE short video clip.
@@ -59,6 +58,37 @@ Rules for "summary": one short Arabic sentence telling the user what happens in 
 Reply with JSON only, in this shape:
 {"title": "Arabic title", "scenes": [{"summary": "...", "prompt": "..."}]}
 """.trimIndent()
+
+    /** Free AI writer, no key needed (text.pollinations.ai, OpenAI-compatible). */
+    suspend fun withFree(req: StoryRequest): Story = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("model", "openai")
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", instruction(req))))
+            .put("response_format", JSONObject().put("type", "json_object"))
+        val conn = (URL("https://text.pollinations.ai/openai").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 20_000
+            readTimeout = 120_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) error("AI $code: ${text.take(150)}")
+            val content = JSONObject(text).getJSONArray("choices").getJSONObject(0)
+                .getJSONObject("message").getString("content")
+            parse(content)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Writes the story with Google Gemini. Needs the user's own free API key. */
+    suspend fun withGemini(req: StoryRequest, apiKey: String, model: String): Story = withContext(Dispatchers.IO) {
+        val instruction = instruction(req)
 
         // Try the fast settings first; fall back if a model name or option is not accepted.
         val models = listOf(model.ifBlank { "gemini-flash-latest" }, "gemini-2.5-flash", "gemini-flash-latest").distinct()

@@ -113,23 +113,25 @@ class StoryActivity : AppCompatActivity() {
         val req = request()
         if (req.idea.isEmpty()) { toast(getString(R.string.story_need_idea)); return }
         if (!useAi) { show(StoryWriter.offline(req)); return }
-        if (prefs.geminiKey.isEmpty()) {
-            AlertDialog.Builder(this).setMessage(R.string.story_need_key)
-                .setPositiveButton(R.string.story_get_key) { _, _ ->
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
-                }
-                .setNeutralButton(R.string.story_use_template) { _, _ -> show(StoryWriter.offline(req)) }
-                .setNegativeButton(android.R.string.cancel, null).show()
-            return
-        }
         setBusy(true)
         lifecycleScope.launch {
+            var geminiError: String? = null
             try {
-                show(StoryWriter.withGemini(req, prefs.geminiKey, prefs.geminiModel))
+                val story = if (prefs.geminiKey.isNotEmpty()) {
+                    try {
+                        StoryWriter.withGemini(req, prefs.geminiKey, prefs.geminiModel)
+                    } catch (e: Exception) {
+                        // Bad key, quota or region: fall back to the free writer.
+                        geminiError = e.message
+                        StoryWriter.withFree(req)
+                    }
+                } else StoryWriter.withFree(req)
+                show(story)
+                geminiError?.let { toast(getString(R.string.story_gemini_fallback, it.take(120))) }
             } catch (e: Exception) {
                 AlertDialog.Builder(this@StoryActivity)
                     .setTitle(R.string.story_ai_failed)
-                    .setMessage(e.message ?: "")
+                    .setMessage(listOfNotNull(geminiError, e.message).joinToString("\n\n"))
                     .setPositiveButton(R.string.story_use_template) { _, _ -> show(StoryWriter.offline(req)) }
                     .setNegativeButton(android.R.string.cancel, null).show()
             } finally {

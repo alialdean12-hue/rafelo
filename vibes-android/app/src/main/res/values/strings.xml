@@ -116,8 +116,8 @@
     <string name="aspect_916">طولي 9:16</string>
     <string name="aspect_169">عرضي 16:9</string>
     <string name="aspect_11">مربع 1:1</string>
-    <string name="story_q_ai">4️⃣ الكتابة بالذكاء الاصطناعي (اختياري، مجاني)</string>
-    <string name="story_help_ai">للحصول على قصة أذكى ومشاهد مترابطة، ضع مفتاح Gemini المجاني من جوجل. بدونه تستطيع استخدام القالب الجاهز.</string>
+    <string name="story_q_ai">4️⃣ مفتاح Gemini (اختياري)</string>
+    <string name="story_help_ai">الكتابة بالذكاء الاصطناعي تعمل مجانًا بدون مفتاح. مفتاح Gemini اختياري، ضعه فقط إن أردت استخدام نموذج جوجل.</string>
     <string name="story_hint_key">مفتاح Gemini API</string>
     <string name="story_key_link">🔑 كيف أحصل على مفتاح مجاني؟ (اضغط هنا)</string>
     <string name="story_btn_ai">✨ اكتب القصة بالذكاء الاصطناعي</string>
@@ -160,4 +160,5 @@
     <string name="lbl_per_prompt">كم فيديو أنزّل من كل أمر؟ (الموقع يصنع عدة نسخ)</string>
     <string name="lbl_aspect">مقاس الفيديو (يُكتب في بداية الأمر كما يفهمه الموقع)</string>
     <string name="aspect_none">بدون</string>
+    <string name="story_gemini_fallback">مفتاح Gemini لم يعمل، فاستخدمتُ الكاتب المجاني. السبب: %1$s</string>
 </resources>

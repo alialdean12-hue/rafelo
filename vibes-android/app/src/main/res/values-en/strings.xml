@@ -106,8 +106,8 @@
     <string name="aspect_916">Vertical 9:16</string>
     <string name="aspect_169">Wide 16:9</string>
     <string name="aspect_11">Square 1:1</string>
-    <string name="story_q_ai">4️⃣ Write with AI (optional, free)</string>
-    <string name="story_help_ai">For a smarter story with connected scenes, add a free Google Gemini key. Without it you can use the ready template.</string>
+    <string name="story_q_ai">4️⃣ Gemini key (optional)</string>
+    <string name="story_help_ai">AI writing works for free without a key. A Gemini key is optional: add it only to use Google’s model.</string>
     <string name="story_hint_key">Gemini API key</string>
     <string name="story_key_link">🔑 How do I get a free key? (tap here)</string>
     <string name="story_btn_ai">✨ Write the story with AI</string>
@@ -150,4 +150,5 @@
     <string name="lbl_per_prompt">How many videos to download per prompt? (the site makes several versions)</string>
     <string name="lbl_aspect">Video format (written at the start of the prompt, as the site expects)</string>
     <string name="aspect_none">None</string>
+    <string name="story_gemini_fallback">The Gemini key did not work, so the free writer was used. Reason: %1$s</string>
 </resources>
