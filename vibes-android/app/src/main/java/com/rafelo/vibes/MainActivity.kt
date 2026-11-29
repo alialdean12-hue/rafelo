@@ -91,6 +91,10 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         btnStop = findViewById(R.id.btnStop)
 
         setupWebView(web)
+        findViewById<android.widget.FrameLayout>(R.id.webBox).addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyDesktopLayout()
+        }
+        loadSavedLog()
         saver = MediaSaver(this) { web.settings.userAgentString }
         automation = Automation(lifecycleScope, prefs, this)
 
@@ -131,6 +135,19 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     override fun onPause() {
         super.onPause()
         CookieKeeper.save(this)
+        saveLog()
+    }
+
+    // The log survives app restarts so a report always contains the last run.
+    private fun logFile() = java.io.File(filesDir, "log.txt")
+    private fun saveLog() {
+        try { logFile().writeText(logLines.takeLast(400).joinToString("\n")) } catch (_: Exception) { }
+    }
+    private fun loadSavedLog() {
+        try {
+            val f = logFile()
+            if (f.exists()) { logLines.addAll(f.readLines().filter { it.isNotBlank() }); logLines.add("—— app restarted ——") }
+        } catch (_: Exception) { }
     }
 
     override fun onDestroy() {
@@ -149,24 +166,31 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     /**
-     * Lays the page out at computer width (1280px) and lets WebView zoom it out to fit the phone,
-     * so vibes.ai shows its full desktop interface. Re-applied if the site rewrites the tag.
+     * Desktop mode: the browser view itself is made 1024 "CSS pixels" wide and scaled down to fit
+     * the screen, so vibes.ai lays out its full computer interface whatever its viewport tag says.
      */
-    private val desktopViewportJs = """
-        (function () {
-          var W = 'width=1280';
-          function apply() {
-            var m = document.querySelector('meta[name="viewport"]');
-            if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
-            if (m.content !== W) m.content = W;
-          }
-          apply();
-          if (!window.__rafeloVp) {
-            window.__rafeloVp = new MutationObserver(apply);
-            window.__rafeloVp.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
-          }
-        })();
-    """.trimIndent()
+    private val desktopWidthCss = 1024
+
+    private fun applyDesktopLayout() {
+        val box = findViewById<android.widget.FrameLayout>(R.id.webBox)
+        val w = box.width
+        val h = box.height
+        if (w == 0 || h == 0) return
+        val lp = web.layoutParams as android.widget.FrameLayout.LayoutParams
+        val target = (desktopWidthCss * resources.displayMetrics.density).toInt()
+        val scale = w.toFloat() / target
+        val (nw, nh, sc) = if (prefs.desktopMode && scale < 1f) Triple(target, (h / scale).toInt(), scale)
+        else Triple(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        web.pivotX = 0f
+        web.pivotY = 0f
+        web.scaleX = sc
+        web.scaleY = sc
+        if (lp.width != nw || lp.height != nh) {
+            lp.width = nw
+            lp.height = nh
+            web.layoutParams = lp
+        }
+    }
 
     private fun currentUserAgent(): String =
         if (prefs.desktopMode) desktopUa else browserUserAgent(WebSettings.getDefaultUserAgent(this))
@@ -174,6 +198,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     private fun setDesktopMode(on: Boolean) {
         prefs.desktopMode = on
         web.settings.userAgentString = currentUserAgent()
+        applyDesktopLayout()
         toast(getString(if (on) R.string.desktop_on else R.string.desktop_off))
         web.loadUrl(prefs.startUrl)
     }
@@ -220,7 +245,6 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (prefs.desktopMode) view.evaluateJavascript(desktopViewportJs, null)
                 view.evaluateJavascript(agentJs, null)
                 CookieManager.getInstance().flush()
                 followLogin(url)
@@ -582,10 +606,15 @@ class MainActivity : AppCompatActivity(), Automation.Host {
                     6 -> lifecycleScope.launch {
                         val text = Automation.jsonObj(js("__rafelo.report()"))?.optString("text")
                         if (text.isNullOrEmpty()) { toast(getString(R.string.test_no_page)); return@launch }
-                        val recent = logLines.takeLast(40).joinToString("\n")
+                        val recent = logLines.takeLast(120).joinToString("\n")
+                        val settings = "desktop=${prefs.desktopMode} enter=${prefs.useEnter} perPrompt=${prefs.perPrompt} " +
+                            "aspect=${prefs.aspect} type=${prefs.mediaType} chain=${prefs.chainScenes} auto=${prefs.autoDownload} " +
+                            "prompts=${prefs.promptList().size} next=${prefs.nextIndex} " +
+                            "ingredients=${Ingredients.kinds.filter { Ingredients.has(this@MainActivity, it) }} " +
+                            "inputSel=${prefs.inputSelector.isNotEmpty()} sendSel=${prefs.sendSelector.isNotEmpty()} v=${BuildConfig.VERSION_NAME}"
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "Rafelo Vibes report\n$text\n\n# LOG\n$recent")
+                            putExtra(Intent.EXTRA_TEXT, "Rafelo Vibes report\n# SETTINGS\n$settings\n$text\n\n# LOG\n$recent")
                         }, getString(R.string.report_item)))
                     }
                 }
@@ -611,7 +640,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             .setTitle(R.string.log_title)
             .setView(scroll)
             .setPositiveButton(R.string.log_share) { _, _ -> shareLog() }
-            .setNeutralButton(R.string.log_clear) { _, _ -> logLines.clear(); status.text = "" ; updateIdle() }
+            .setNeutralButton(R.string.log_clear) { _, _ -> logLines.clear(); saveLog(); status.text = "" ; updateIdle() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
