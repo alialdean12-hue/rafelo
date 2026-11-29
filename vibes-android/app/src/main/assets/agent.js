@@ -484,6 +484,122 @@
       await uploadInDialog(dataUrlToFile(dataUrl, 'rafelo-' + kind + '.jpg'), RE_ADD_TO_PROMPT);
     });
   };
+  // ---- Result rows on the project page ----
+  // Each result is a row with up to 4 videos, the prompt text and a "نسخ الأمر" (copy prompt) button.
+  var RE_COPY = /نسخ الأمر|copy prompt/i;
+  var RE_FAILED = /couldn.?t generate|generation failed|generation timed out|تعذّر|تعذر|فشل/i;
+  function norm(t) { return (t || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function copyButtons(root) {
+    return Array.prototype.filter.call((root || document).querySelectorAll('button, [role="button"]'),
+      function (b) { return RE_COPY.test(label(b)); });
+  }
+  function resultRows() {
+    var rows = [];
+    copyButtons().forEach(function (b) {
+      // Grow from the button to the largest box that still holds only this one copy button.
+      var g = b;
+      while (g.parentElement && g.parentElement !== document.body && copyButtons(g.parentElement).length === 1) g = g.parentElement;
+      if (rows.indexOf(g) < 0) rows.push(g);
+    });
+    return rows; // document order: newest first on vibes.ai
+  }
+  function rowInfo(g) {
+    var vids = [];
+    g.querySelectorAll('video').forEach(function (v) {
+      var src = v.currentSrc || v.src || ((v.querySelector('source') || {}).src || '');
+      if (/^https?:/.test(src) && vids.indexOf(src) < 0) vids.push(src);
+    });
+    var text = norm(g.textContent);
+    return { videos: vids, failed: RE_FAILED.test(text) && vids.length === 0, text: text.slice(0, 160) };
+  }
+  // key: start of our prompt. Returns all rows plus the rows whose text contains the key.
+  R.rows = function (key) {
+    var k = norm(key), rows = resultRows();
+    var matched = [];
+    rows.forEach(function (g) { if (k && norm(g.textContent).indexOf(k) >= 0) matched.push(rowInfo(g)); });
+    var top = rows.length ? rowInfo(rows[0]) : null;
+    return { total: rows.length, matched: matched, top: top };
+  };
+
+  // ---- Manual extend: open a video, type what happens next, send, come back ----
+  var RE_MANUAL_EXTEND = /manual extend|تمديد يدوي/i;
+  var RE_EXTEND = /^\s*(extend|تمديد)\s*$/i;
+  var RE_EXTEND_HINT = /extend|تمديد/i;
+  var RE_BACK = /^(back|go back|رجوع|العودة|عودة|السابق)$/i;
+
+  function findExtendInput() {
+    var c = Array.prototype.filter.call(document.querySelectorAll(
+      'textarea, [contenteditable="true"], [contenteditable=""], [role="textbox"]'), visible);
+    for (var i = 0; i < c.length; i++) if (RE_EXTEND_HINT.test(hintOf(c[i]))) return c[i];
+    return null;
+  }
+  function onProjectPage() {
+    var i = findInput();
+    return !!i && /صِف|صف|describe a video|describe an image/i.test(hintOf(i));
+  }
+
+  R.openVideo = function (url) {
+    return runTask(async function () {
+      var v = null;
+      document.querySelectorAll('video').forEach(function (x) {
+        if (!v && (x.currentSrc === url || x.src === url)) v = x;
+      });
+      if (!v) throw 'video not found on page';
+      v.scrollIntoView({ block: 'center' });
+      await sleep(400);
+      tap(v.closest('a, button, [role="button"]') || v.parentElement || v);
+      var btn = await waitFor(function () { return byText(RE_MANUAL_EXTEND); }, 15000);
+      if (!btn) {
+        var sec = byText(RE_EXTEND);
+        if (sec) { tap(sec); btn = await waitFor(function () { return byText(RE_MANUAL_EXTEND); }, 4000); }
+      }
+      if (!btn) throw 'no "Manual extend" in the video screen';
+    });
+  };
+
+  R.manualExtend = function (text) {
+    return runTask(async function () {
+      var btn = byText(RE_MANUAL_EXTEND);
+      if (!btn) throw 'no "Manual extend" button';
+      tap(btn);
+      var input = await waitFor(findExtendInput, 10000);
+      if (!input) throw 'no extend text box';
+      input.click();
+      setText(input, text);
+      if (!has(input, text)) pasteText(input, text);
+      if (!has(input, text)) throw 'could not type the extend text';
+      await sleep(600);
+      // Send: the arrow button next to the box, or Enter.
+      var send = composerButtons(input).filter(function (b) {
+        return enabled(b) && !isMenuish(b) && (b.textContent || '').trim().length <= 1 && b.querySelector('svg, img');
+      })[0];
+      if (send) tap(send); else pressEnter(input);
+      var accepted = await waitFor(function () { var x = findExtendInput(); return !x || !has(x, text); }, 12000);
+      if (!accepted) { pressEnter(input); accepted = await waitFor(function () { var x = findExtendInput(); return !x || !has(x, text); }, 6000); }
+      if (!accepted) throw 'extend was not accepted';
+      await sleep(1500);
+      // Back to the project page.
+      if (!onProjectPage()) {
+        var close = Array.prototype.filter.call(document.querySelectorAll('button, [role="button"], a'), function (b) {
+          return visible(b) && RE_BACK.test((b.getAttribute('aria-label') || '').trim());
+        })[0];
+        if (close) tap(close); else history.back();
+        if (!(await waitFor(onProjectPage, 8000))) { history.back(); await waitFor(onProjectPage, 8000); }
+      }
+      if (!onProjectPage()) throw 'could not return to the project page';
+    });
+  };
+
+  R.toProject = function () {
+    return runTask(async function () {
+      if (onProjectPage()) return;
+      var dlg = topDialog();
+      if (dlg) { var x = byText(/close|إغلاق|×/i, dlg); if (x) { tap(x); await sleep(800); } }
+      if (!onProjectPage()) history.back();
+      if (!(await waitFor(onProjectPage, 8000))) throw 'not on the project page';
+    });
+  };
+
   R.sfState = function () { return { state: R._sf || '' }; };
 
   R.test = function () {

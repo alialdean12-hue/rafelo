@@ -11,6 +11,8 @@ object Strings {
     lateinit var results: String; lateinit var downloadFailed: String; lateinit var offSite: String; lateinit var textNotSet: String; lateinit var notAccepted: String
     lateinit var linking: String; lateinit var linked: String; lateinit var linkFailed: String
     lateinit var ingredientAdding: String; lateinit var ingredientFailed: String
+    lateinit var extending: String; lateinit var extendFallback: String; lateinit var rowSeen: String
+    lateinit var noRow: String; lateinit var genFailed: String
 
     fun init(c: Context) {
         noPrompts = c.getString(R.string.log_no_prompts); stopped = c.getString(R.string.log_stopped)
@@ -24,5 +26,7 @@ object Strings {
         textNotSet = c.getString(R.string.log_text_not_set); notAccepted = c.getString(R.string.log_not_accepted)
         linking = c.getString(R.string.log_linking); linked = c.getString(R.string.log_linked); linkFailed = c.getString(R.string.log_link_failed)
         ingredientAdding = c.getString(R.string.log_ingredient_adding); ingredientFailed = c.getString(R.string.log_ingredient_failed)
+        extending = c.getString(R.string.log_extending); extendFallback = c.getString(R.string.log_extend_fallback)
+        rowSeen = c.getString(R.string.log_row_seen); noRow = c.getString(R.string.log_no_row); genFailed = c.getString(R.string.log_gen_failed)
     }
 }

@@ -163,8 +163,8 @@
     <string name="story_gemini_fallback">مفتاح Gemini لم يعمل، فاستخدمتُ الكاتب المجاني. السبب: %1$s</string>
     <string name="bible_label">🔒 الشكل الثابت (يُضاف كما هو لكل مشهد)</string>
     <string name="bible_help">وصف الأسلوب وكل شخصية بالتفصيل. يُلصق نفس النص في كل مشهد حتى تبقى الشخصيات متطابقة. يمكنك تعديله.</string>
-    <string name="lbl_chain">🔗 ربط المشاهد: آخر لقطة من كل مشهد تصبح بداية المشهد التالي</string>
-    <string name="chain_help">يستخدم زر Start, end frame في الموقع، فيبقى شكل الشخصيات والمكان متصلًا بين المشاهد. يحتاج تفعيل التنزيل التلقائي.</string>
+    <string name="lbl_chain">🔗 فيلم متصل: كل مشهد يكمل الفيديو السابق (Manual extend)</string>
+    <string name="chain_help">بعد كل مشهد يفتح التطبيق أول فيديو ويضغط Manual extend ويكتب المشهد التالي، فيستمر الفيلم من حيث انتهى.</string>
     <string name="log_linking">ربط المشهد بالسابق: رفع آخر لقطة كبداية…</string>
     <string name="log_linked">تم وضع آخر لقطة كبداية للمشهد</string>
     <string name="log_link_failed">تعذّر ربط المشهد، سأكمل بدونه</string>
@@ -179,4 +179,9 @@
     <string name="story_btn_ingredients">🧩 صور الشخصية والنمط والمكان (المكونات)</string>
     <string name="log_ingredient_adding">إرفاق صورة المكون:</string>
     <string name="log_ingredient_failed">تعذّر إرفاق المكون</string>
+    <string name="log_extending">فتح الفيديو السابق ← Manual extend بالمشهد التالي…</string>
+    <string name="log_extend_fallback">تعذّر التمديد، سأرسل المشهد كأمر عادي</string>
+    <string name="log_row_seen">ظهرت النتيجة، بانتظار اكتمال الفيديوهات…</string>
+    <string name="log_no_row">لم تظهر نتيجة لهذا الأمر — الموقع لم يستلمه</string>
+    <string name="log_gen_failed">الموقع لم يستطع توليد هذا المشهد</string>
 </resources>

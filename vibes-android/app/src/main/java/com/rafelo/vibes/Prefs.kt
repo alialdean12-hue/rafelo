@@ -14,7 +14,7 @@ class Prefs(context: Context) {
     var suffix by str("suffix", "")
     var delayMin by int("delayMin", 8)
     var delayMax by int("delayMax", 20)
-    var timeoutSec by int("timeoutSec", 300)
+    var timeoutSec by int("timeoutSec", 480)
     var stableSec by int("stableSec", 8)
     var retries by int("retries", 2)
     var mediaType by str("mediaType", "video") // all | video | image
@@ -41,6 +41,10 @@ class Prefs(context: Context) {
         if (settingsVersion < 9) {
             desktopMode = true // vibes.ai shows all its options only at computer width
             settingsVersion = 9
+        }
+        if (settingsVersion < 10) {
+            timeoutSec = maxOf(timeoutSec, 480) // four 5-second videos can take several minutes
+            settingsVersion = 10
         }
     }
     var savedLists by str("savedLists", "{}") // JSON: name -> prompts text

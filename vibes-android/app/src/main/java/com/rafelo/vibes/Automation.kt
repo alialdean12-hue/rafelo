@@ -43,9 +43,6 @@ class Automation(
         private set
     val running get() = job?.isActive == true
 
-    /** Address of the first video of the previous prompt (for scene linking). */
-    private var lastVideoUrl: String? = null
-
     /** Media we already saved this session, so a result is never downloaded twice. */
     private val saved = HashSet<String>()
 
@@ -97,6 +94,8 @@ class Automation(
         val total = prompts.size
         var ok = 0
         var failed = 0
+        // Connected film: the video each next scene is extended from.
+        var previousVideo: String? = null
         for (i in from until total) {
             waitWhilePaused()
             prefs.nextIndex = i
@@ -106,22 +105,27 @@ class Automation(
             val kind = if (prefs.mediaType == "image") "image" else "video"
             val text = if (prefs.aspect.isBlank()) body else "Create $kind with aspect ratio ${prefs.aspect}: $body"
             host.progress(i, total, "▶ ${i + 1}/$total")
-            host.log("▶ [${i + 1}/$total] $text")
+            host.log("▶ [${i + 1}/$total] $body")
 
-            if (prefs.chainScenes && i > from && lastVideoUrl != null) linkPreviousScene()
-            addIngredients()
-
-            var success = false
-            for (attempt in 0..prefs.retries) {
-                ensureOnSite()
-                if (attempt > 0) {
-                    host.log("🔁 ${Strings.retry} $attempt")
-                    delay(5_000)
-                }
-                success = runOne(text, i)
-                if (success) break
+            val extendFrom = if (prefs.chainScenes) previousVideo else null
+            var videos: List<String>? = null
+            if (extendFrom != null) {
+                videos = runExtend(extendFrom, body)
+                if (videos == null) host.log("⚠️ ${Strings.extendFallback}")
             }
-            if (success) ok++ else { failed++; host.log("❌ ${Strings.failed} #${i + 1}") }
+            if (videos == null) {
+                if (!prefs.chainScenes) addIngredients() // the site refuses ingredients together with frames
+                videos = runPrompt(text, body)
+            }
+
+            if (videos != null && videos.isNotEmpty()) {
+                ok++
+                previousVideo = videos.first()
+                save(videos.map { it to "video" }, i, body)
+            } else {
+                failed++
+                host.log("❌ ${Strings.failed} #${i + 1}")
+            }
             prefs.nextIndex = i + 1
             host.progress(i + 1, total, "✔ ${i + 1}/$total")
 
@@ -138,12 +142,111 @@ class Automation(
         host.finished(ok, failed)
     }
 
-    /** Submits one prompt, waits for new media to appear and settle, then saves it. */
-    private suspend fun runOne(text: String, index: Int): Boolean {
-        val before = HashSet<String>()
-        jsonArray(host.js("__rafelo.snapshot()"))?.let { a -> for (k in 0 until a.length()) before.add(a.getString(k)) }
-        before.addAll(saved)
+    /** The start of a prompt, used to find its result row on the page. */
+    private fun keyOf(body: String) = body.replace(Regex("\\s+"), " ").trim().take(60)
 
+    private data class Rows(val total: Int, val matched: Int, val topText: String, val top: JSONObject?)
+
+    private suspend fun rows(key: String): Rows? {
+        val r = jsonObj(host.js("__rafelo.rows(${JSONObject.quote(key)})")) ?: return null
+        val top = r.optJSONObject("top")
+        return Rows(r.optInt("total"), r.optJSONArray("matched")?.length() ?: 0, top?.optString("text").orEmpty(), top)
+    }
+
+    private fun videosOf(row: JSONObject?): List<String> {
+        val a = row?.optJSONArray("videos") ?: return emptyList()
+        return (0 until a.length()).map { a.getString(it) }
+    }
+
+    /**
+     * Sends a prompt from the main box and returns the videos of its new result row.
+     * It re-sends ONLY when the site did not take the prompt at all; once a row appeared,
+     * it never sends again (that used to waste generations).
+     */
+    private suspend fun runPrompt(text: String, body: String): List<String>? {
+        val key = keyOf(body)
+        for (attempt in 0..prefs.retries) {
+            ensureOnSite()
+            if (attempt > 0) { host.log("🔁 ${Strings.retry} $attempt"); delay(5_000) }
+            host.js("__rafelo.toProject()"); waitPageTask()
+            val before = rows(key)
+            if (before == null || before.total == 0) {
+                // No result rows on this page layout: use the older "new media" detection.
+                return if (runOne(text)) lastFound else null
+            }
+            if (!submit(text)) continue
+            host.log("📨 ${Strings.sent}")
+            val res = waitRow(key, before, allowAnyNewTop = false)
+            if (res == RowResult.NotStarted) { host.log("⚠️ ${Strings.noRow}"); continue }
+            return (res as? RowResult.Done)?.videos
+        }
+        return null
+    }
+
+    /** Opens [fromVideo], uses Manual extend with [body], and returns the videos of the new row. */
+    private suspend fun runExtend(fromVideo: String, body: String): List<String>? {
+        val key = keyOf(body)
+        ensureOnSite()
+        host.js("__rafelo.toProject()"); waitPageTask()
+        val before = rows(key) ?: return null
+        host.log("🔗 ${Strings.extending}")
+        host.js("__rafelo.openVideo(${JSONObject.quote(fromVideo)})")
+        waitPageTask()?.let { host.log("⚠️ $it"); host.js("__rafelo.toProject()"); waitPageTask(); return null }
+        host.js("__rafelo.manualExtend(${JSONObject.quote(body)})")
+        waitPageTask()?.let { host.log("⚠️ $it"); host.js("__rafelo.toProject()"); waitPageTask(); return null }
+        host.log("📨 ${Strings.sent}")
+        val res = waitRow(key, before, allowAnyNewTop = true)
+        return (res as? RowResult.Done)?.videos
+    }
+
+    private sealed class RowResult {
+        object NotStarted : RowResult()
+        object Failed : RowResult()
+        class Done(val videos: List<String>) : RowResult()
+    }
+
+    /**
+     * Waits for the new result row (more rows matching [key] than before; for extends also any new
+     * top row) and for its videos to finish: all 4, or at least the wanted number and stable.
+     */
+    private suspend fun waitRow(key: String, before: Rows, allowAnyNewTop: Boolean): RowResult {
+        val start = System.currentTimeMillis()
+        val timeoutMs = prefs.timeoutSec * 1000L
+        val stableMs = prefs.stableSec * 1000L
+        var seenRow = false
+        var known = emptyList<String>()
+        var lastChange = start
+        while (scope.isActive) {
+            waitWhilePaused()
+            delay(3_000)
+            val now = System.currentTimeMillis()
+            val r = rows(key)
+            if (r != null) {
+                val isNew = r.matched > before.matched ||
+                    (allowAnyNewTop && r.total > before.total && r.topText != before.topText)
+                if (isNew) {
+                    if (!seenRow) host.log("👀 ${Strings.rowSeen}")
+                    seenRow = true
+                    if (r.top?.optBoolean("failed") == true) { host.log("⚠️ ${Strings.genFailed}"); return RowResult.Failed }
+                    val vids = videosOf(r.top)
+                    if (vids != known) { known = vids; lastChange = now }
+                    val wanted = prefs.perPrompt.coerceAtLeast(1)
+                    if (known.size >= 4 || (known.size >= wanted && now - lastChange >= stableMs)) {
+                        return RowResult.Done(known)
+                    }
+                }
+            }
+            if (!seenRow && now - start > 90_000) return RowResult.NotStarted
+            if (now - start > timeoutMs) {
+                host.log("⏱ ${Strings.timeout}")
+                return if (known.isNotEmpty()) RowResult.Done(known) else RowResult.Failed
+            }
+        }
+        return RowResult.Failed
+    }
+
+    /** Types the prompt in the main box and checks the site took it. */
+    private suspend fun submit(text: String): Boolean {
         ensureOnSite()
         val sub = jsonObj(host.js("__rafelo.submit(${JSONObject.quote(text)}, ${prefs.useEnter})"))
         if (sub == null || !sub.optBoolean("ok")) {
@@ -156,8 +259,7 @@ class Automation(
             val send = jsonObj(host.js("__rafelo.send()"))
             if (send == null || !send.optBoolean("ok")) { host.log("⚠️ ${Strings.noSend}"); return false }
         }
-        // The site empties its prompt box when it accepts a prompt. If the text is still there,
-        // the click did not submit: try Enter once, then report instead of waiting for nothing.
+        // The site empties its prompt box when it accepts a prompt.
         delay(3_000)
         val quoted = JSONObject.quote(text)
         if (jsonObj(host.js("__rafelo.inputHas($quoted)"))?.optBoolean("has") == true) {
@@ -168,11 +270,22 @@ class Automation(
                 return false
             }
         }
-        host.log("📨 ${Strings.sent}")
+        return true
+    }
 
+    /** Videos found by the older detection (pages without result rows). */
+    private var lastFound: List<String>? = null
+
+    /** Older detection: submit, then wait for new media to appear and settle. */
+    private suspend fun runOne(text: String): Boolean {
+        val before = HashSet<String>()
+        jsonArray(host.js("__rafelo.snapshot()"))?.let { a -> for (k in 0 until a.length()) before.add(a.getString(k)) }
+        before.addAll(saved)
+        if (!submit(text)) return false
+        host.log("📨 ${Strings.sent}")
         val start = System.currentTimeMillis()
         var lastChange = start
-        var known = emptyList<Pair<String, String>>()
+        var known = emptyList<String>()
         val timeoutMs = prefs.timeoutSec * 1000L
         val stableMs = prefs.stableSec * 1000L
         delay(3_000)
@@ -182,27 +295,20 @@ class Automation(
             val now = System.currentTimeMillis()
             if (st != null) {
                 val media = st.optJSONArray("media") ?: JSONArray()
-                val fresh = ArrayList<Pair<String, String>>()
+                val fresh = ArrayList<String>()
                 for (k in 0 until media.length()) {
                     val m = media.getJSONObject(k)
                     val url = m.getString("url")
-                    val type = m.optString("type")
-                    if (url !in before && wanted(type)) fresh.add(url to type)
+                    if (url !in before && wanted(m.optString("type"))) fresh.add(url)
                 }
                 if (fresh != known) { known = fresh; lastChange = now }
-                val busy = st.optBoolean("busy")
-                val stable = now - lastChange >= stableMs
-                val enough = known.size >= prefs.perPrompt
-                // Some pages always show a spinner somewhere, so "enough + stable" is also done.
-                if (known.isNotEmpty() && stable && (enough || !busy)) break
+                if (known.size >= prefs.perPrompt && now - lastChange >= stableMs) break
             }
-            if (now - start > timeoutMs) {
-                host.log("⏱ ${Strings.timeout}")
-                return if (known.isNotEmpty()) save(known, index, text) else false
-            }
+            if (now - start > timeoutMs) { host.log("⏱ ${Strings.timeout}"); break }
             delay(2_000)
         }
-        return save(known, index, text)
+        lastFound = known
+        return known.isNotEmpty()
     }
 
     /** Waits for a page task started with setStartFrame / addIngredient. Returns null on success. */
@@ -230,17 +336,6 @@ class Automation(
         }
     }
 
-    /** Puts the previous clip's last frame as this clip's start frame. Failure is logged, not fatal. */
-    private suspend fun linkPreviousScene() {
-        ensureOnSite()
-        host.log("🔗 ${Strings.linking}")
-        val frame = host.lastFrame(lastVideoUrl)
-        if (frame.isNullOrEmpty()) { host.log("⚠️ ${Strings.linkFailed}: no frame"); return }
-        host.js("__rafelo.setStartFrame(${JSONObject.quote(frame)})")
-        val err = waitPageTask()
-        if (err == null) { host.log("🔗 ${Strings.linked}"); delay(1_000) } else host.log("⚠️ ${Strings.linkFailed}: $err")
-    }
-
     private fun wanted(type: String) = when (prefs.mediaType) {
         "video" -> type == "video"
         "image" -> type == "image"
@@ -252,7 +347,6 @@ class Automation(
         // vibes.ai makes several versions per prompt; keep only as many as the user wants.
         all.drop(prefs.perPrompt).forEach { saved.add(it.first) }
         val items = all.take(prefs.perPrompt.coerceAtLeast(1))
-        items.firstOrNull { it.second == "video" }?.let { lastVideoUrl = it.first }
         if (!prefs.autoDownload) { items.forEach { saved.add(it.first) }; return true }
         var any = false
         items.forEachIndexed { n, (url, _) ->
