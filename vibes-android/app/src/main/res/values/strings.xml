@@ -152,7 +152,7 @@
     <string name="login_help_msg">فيسبوك لم يُرجعك إلى vibes.ai. جرّب أحد الحلول:\n\n1️⃣ وضع الكمبيوتر: يفتح تسجيل الدخول كأنه من متصفح كمبيوتر (الزر بالأسفل).\n2️⃣ في صفحة Meta اضغط «استخدام حساب آخر» وسجّل بالبريد وكلمة المرور.\n\nإن لم ينجح، اضغط «مشاركة / تصدير» وأرسل لي السجل.</string>
     <string name="desktop_turn_on">🖥️ تشغيل وضع الكمبيوتر</string>
     <string name="desktop_turn_off">📱 إيقاف وضع الكمبيوتر</string>
-    <string name="desktop_on">🖥️ وضع الكمبيوتر يعمل — سجّل الدخول الآن</string>
+    <string name="desktop_on">🖥️ وضع الكمبيوتر يعمل — الصفحة بعرض الكمبيوتر، كبّر بإصبعين</string>
     <string name="desktop_off">📱 رجعنا إلى وضع الهاتف</string>
     <string name="log_text_not_set">لم أستطع كتابة الأمر داخل المربع — استخدم 🎯 تحديد ← مربع الكتابة</string>
     <string name="log_not_accepted">الأمر ما زال في المربع، يبدو أن زر الإرسال غير صحيح — استخدم 🎯 تحديد ← زر الإرسال</string>

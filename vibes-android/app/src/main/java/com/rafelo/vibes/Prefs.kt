@@ -25,7 +25,7 @@ class Prefs(context: Context) {
     var sendSelector by str("sendSelector", "")
     var busySelector by str("busySelector", "")
     var nextIndex by int("nextIndex", 0)
-    var desktopMode by bool("desktopMode", false)
+    var desktopMode by bool("desktopMode", true)
     var perPrompt by int("perPrompt", 1)
     var aspect by str("aspect", "9:16") // "" = leave it to the site
     private var settingsVersion by int("settingsVersion", 0)
@@ -36,6 +36,10 @@ class Prefs(context: Context) {
             useEnter = true
             mediaType = "video"
             settingsVersion = 8
+        }
+        if (settingsVersion < 9) {
+            desktopMode = true // vibes.ai shows all its options only at computer width
+            settingsVersion = 9
         }
     }
     var savedLists by str("savedLists", "{}") // JSON: name -> prompts text

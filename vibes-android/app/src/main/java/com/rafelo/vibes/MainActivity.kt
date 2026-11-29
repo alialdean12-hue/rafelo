@@ -148,6 +148,26 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     private val desktopUa =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    /**
+     * Lays the page out at computer width (1280px) and lets WebView zoom it out to fit the phone,
+     * so vibes.ai shows its full desktop interface. Re-applied if the site rewrites the tag.
+     */
+    private val desktopViewportJs = """
+        (function () {
+          var W = 'width=1280';
+          function apply() {
+            var m = document.querySelector('meta[name="viewport"]');
+            if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
+            if (m.content !== W) m.content = W;
+          }
+          apply();
+          if (!window.__rafeloVp) {
+            window.__rafeloVp = new MutationObserver(apply);
+            window.__rafeloVp.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+          }
+        })();
+    """.trimIndent()
+
     private fun currentUserAgent(): String =
         if (prefs.desktopMode) desktopUa else browserUserAgent(WebSettings.getDefaultUserAgent(this))
 
@@ -178,6 +198,10 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = currentUserAgent()
+            // Pinch to zoom (needed when the page is laid out at computer width).
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
@@ -196,6 +220,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (prefs.desktopMode) view.evaluateJavascript(desktopViewportJs, null)
                 view.evaluateJavascript(agentJs, null)
                 CookieManager.getInstance().flush()
                 followLogin(url)
