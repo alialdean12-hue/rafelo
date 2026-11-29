@@ -138,4 +138,10 @@
     <string name="login_returning">↩️ Returning to vibes.ai to finish signing in…</string>
     <string name="story_busy">✍️ Writing the story… this can take up to a minute</string>
     <string name="story_written">✅ Story written: %1$d scenes — scroll down to review</string>
+    <string name="login_help_title">🔑 Sign-in did not finish</string>
+    <string name="login_help_msg">Facebook did not bring you back to vibes.ai. Try:\n\n1️⃣ Desktop mode: signs in as a computer browser (button below).\n2️⃣ On the Meta page tap “Use another account” and sign in with email and password.\n\nIf it still fails, tap “Share / export” and send me the log.</string>
+    <string name="desktop_turn_on">🖥️ Turn on desktop mode</string>
+    <string name="desktop_turn_off">📱 Turn off desktop mode</string>
+    <string name="desktop_on">🖥️ Desktop mode on — sign in now</string>
+    <string name="desktop_off">📱 Back to phone mode</string>
 </resources>

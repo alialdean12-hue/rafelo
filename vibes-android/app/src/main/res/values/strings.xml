@@ -148,4 +148,10 @@
     <string name="login_returning">↩️ جاري الرجوع إلى vibes.ai لإكمال تسجيل الدخول…</string>
     <string name="story_busy">✍️ جاري كتابة القصة… قد يستغرق ذلك حتى دقيقة</string>
     <string name="story_written">✅ كُتبت القصة: %1$d مشاهد — انزل للأسفل لمراجعتها</string>
+    <string name="login_help_title">🔑 تسجيل الدخول لم يكتمل</string>
+    <string name="login_help_msg">فيسبوك لم يُرجعك إلى vibes.ai. جرّب أحد الحلول:\n\n1️⃣ وضع الكمبيوتر: يفتح تسجيل الدخول كأنه من متصفح كمبيوتر (الزر بالأسفل).\n2️⃣ في صفحة Meta اضغط «استخدام حساب آخر» وسجّل بالبريد وكلمة المرور.\n\nإن لم ينجح، اضغط «مشاركة / تصدير» وأرسل لي السجل.</string>
+    <string name="desktop_turn_on">🖥️ تشغيل وضع الكمبيوتر</string>
+    <string name="desktop_turn_off">📱 إيقاف وضع الكمبيوتر</string>
+    <string name="desktop_on">🖥️ وضع الكمبيوتر يعمل — سجّل الدخول الآن</string>
+    <string name="desktop_off">📱 رجعنا إلى وضع الهاتف</string>
 </resources>

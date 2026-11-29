@@ -25,6 +25,7 @@ class Prefs(context: Context) {
     var sendSelector by str("sendSelector", "")
     var busySelector by str("busySelector", "")
     var nextIndex by int("nextIndex", 0)
+    var desktopMode by bool("desktopMode", false)
     var savedLists by str("savedLists", "{}") // JSON: name -> prompts text
 
     // Story Studio

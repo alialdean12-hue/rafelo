@@ -144,6 +144,26 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     private fun browserUserAgent(default: String): String =
         default.replace("; wv)", ")").replace(Regex("Version/\\d+(\\.\\d+)* "), "")
 
+    private val desktopUa =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private fun currentUserAgent(): String =
+        if (prefs.desktopMode) desktopUa else browserUserAgent(WebSettings.getDefaultUserAgent(this))
+
+    private fun setDesktopMode(on: Boolean) {
+        prefs.desktopMode = on
+        web.settings.userAgentString = currentUserAgent()
+        toast(getString(if (on) R.string.desktop_on else R.string.desktop_off))
+        web.loadUrl(prefs.startUrl)
+    }
+
+    /** Records the pages a login visits (host + path only, never tokens) so problems can be shared. */
+    private fun trail(tag: String, url: String?) {
+        val u = Uri.parse(url ?: return)
+        val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        logLines.add("$t  $tag ${u.host}${u.path ?: ""}")
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun configure(w: WebView) {
         w.settings.apply {
@@ -156,7 +176,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = browserUserAgent(userAgentString)
+            userAgentString = currentUserAgent()
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
@@ -170,6 +190,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
                 handleExternal(request.url)
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                trail("🌐", url)
                 bar.isIndeterminate = !automation.running
             }
 
@@ -259,45 +280,31 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         when {
             h.endsWith("auth.meta.com") || h.endsWith("auth.meta.ai") || (uri.path ?: "").contains("meta-oidc") -> loginFlow = true
             isVibes(h) -> { loginFlow = false; loginRetries = 0 }
-            isMetaHome(uri) && (loginFlow || loginRetries == 0) -> {
-                if (loginRetries < 2) {
+            loginFlow && isMetaHome(uri) -> {
+                loginFlow = false
+                if (loginRetries == 0) {
+                    // Facebook is signed in now; a second pass usually goes straight through.
                     loginRetries++
                     toast(getString(R.string.login_returning))
                     web.loadUrl("https://${siteHost()}/api/meta-oidc/start")
                 } else {
-                    loginFlow = false
-                    web.loadUrl(prefs.startUrl)
+                    loginRetries = 0
+                    showLoginHelp()
                 }
             }
         }
     }
 
-    /** Login flows (Meta / Facebook) may open a popup window; show it in a full-screen dialog. */
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun openPopup(resultMsg: Message) {
-        val popup = WebView(this)
-        configure(popup)
-        val dialog = Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
-        popup.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleExternal(request.url)
-            override fun onPageFinished(view: WebView, url: String?) {
-                val uri = Uri.parse(url ?: return)
-                if (isVibes(uri.host) || isMetaHome(uri)) dialog.dismiss()
+    private fun showLoginHelp() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.login_help_title)
+            .setMessage(R.string.login_help_msg)
+            .setPositiveButton(if (prefs.desktopMode) R.string.desktop_turn_off else R.string.desktop_turn_on) { _, _ ->
+                setDesktopMode(!prefs.desktopMode)
             }
-        }
-        popup.webChromeClient = object : WebChromeClient() {
-            override fun onCloseWindow(window: WebView) {
-                dialog.dismiss()
-            }
-        }
-        dialog.setContentView(popup, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        dialog.setOnDismissListener {
-            popup.destroy()
-            web.reload()
-        }
-        dialog.show()
-        (resultMsg.obj as WebView.WebViewTransport).webView = popup
-        resultMsg.sendToTarget()
+            .setNeutralButton(R.string.log_share) { _, _ -> shareLog() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> web.loadUrl(prefs.startUrl) }
+            .show()
     }
 
     inner class Bridge {
@@ -473,6 +480,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             getString(R.string.pick_busy),
             getString(R.string.pick_test),
             getString(R.string.pick_reset),
+            getString(if (prefs.desktopMode) R.string.desktop_turn_off else R.string.desktop_turn_on),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.pick_title)
@@ -495,6 +503,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
                         prefs.inputSelector = ""; prefs.sendSelector = ""; prefs.busySelector = ""
                         toast(getString(R.string.pick_reset_done))
                     }
+                    5 -> setDesktopMode(!prefs.desktopMode)
                 }
             }
             .show()
@@ -517,16 +526,18 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         AlertDialog.Builder(this)
             .setTitle(R.string.log_title)
             .setView(scroll)
-            .setPositiveButton(R.string.log_share) { _, _ ->
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, logLines.joinToString("\n"))
-                }, getString(R.string.log_share)))
-            }
+            .setPositiveButton(R.string.log_share) { _, _ -> shareLog() }
             .setNeutralButton(R.string.log_clear) { _, _ -> logLines.clear(); status.text = "" ; updateIdle() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
+    }
+
+    private fun shareLog() {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, logLines.joinToString("\n"))
+        }, getString(R.string.log_share)))
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
