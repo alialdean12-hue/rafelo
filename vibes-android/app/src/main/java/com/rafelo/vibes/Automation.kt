@@ -28,6 +28,7 @@ class Automation(
         fun log(msg: String)
         fun progress(done: Int, total: Int, status: String)
         fun runningChanged(running: Boolean, paused: Boolean)
+        fun finished(ok: Int, failed: Int)
     }
 
     private var job: Job? = null
@@ -103,6 +104,7 @@ class Automation(
         }
         prefs.nextIndex = 0
         host.log("🏁 ${Strings.finished}: ✔ $ok  ❌ $failed")
+        host.finished(ok, failed)
     }
 
     /** Submits one prompt, waits for new media to appear and settle, then saves it. */

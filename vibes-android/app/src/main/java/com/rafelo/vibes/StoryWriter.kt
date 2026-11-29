@@ -1,0 +1,145 @@
+package com.rafelo.vibes
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** What the user tells the Story Studio. */
+data class StoryRequest(
+    val idea: String,
+    val style: String,       // English style phrase, e.g. "Pixar-style 3D animation"
+    val characters: String,  // free text, one character per line
+    val setting: String,
+    val scenes: Int,
+    val aspect: String,      // "9:16" | "16:9" | "1:1"
+    val mood: String,
+)
+
+/** One scene: an Arabic summary for the user and the prompt sent to Vibes. */
+data class Scene(val summary: String, val prompt: String)
+
+data class Story(val title: String, val scenes: List<Scene>)
+
+object StoryWriter {
+
+    private fun aspectWords(a: String) = when (a) {
+        "16:9" -> "horizontal 16:9 widescreen"
+        "1:1" -> "square 1:1"
+        else -> "vertical 9:16"
+    }
+
+    // ------------------------------------------------------------------ AI (Gemini)
+
+    /** Writes the story with Google Gemini. Needs the user's own free API key. */
+    suspend fun withGemini(req: StoryRequest, apiKey: String, model: String): Story = withContext(Dispatchers.IO) {
+        val instruction = """
+You are a film director writing a short story for an AI video generator (Meta Vibes) that makes ~5–10 second clips.
+The user writes in Arabic or English. Write a complete story with a clear beginning, problem, climax and ending,
+split into exactly ${req.scenes} scenes. Each scene becomes ONE short video clip.
+
+User idea: ${req.idea}
+Main characters (may be empty — invent fitting ones): ${req.characters}
+Setting (may be empty — invent one): ${req.setting}
+Mood: ${req.mood}
+Visual style: ${req.style}
+Format: ${aspectWords(req.aspect)}
+
+Rules for every scene "prompt":
+- English, 40–80 words, fully self-contained (the generator has no memory between clips).
+- Repeat the exact same physical description of every character who appears (age, hair, clothes, colours)
+  so they look identical in every clip. Repeat the visual style and format words.
+- Describe one simple action, the camera shot (e.g. close-up, wide shot, slow dolly-in) and the lighting.
+- No on-screen text, no subtitles, no logos, no real famous people.
+Rules for "summary": one short Arabic sentence telling the user what happens in that scene.
+
+Reply with JSON only, in this shape:
+{"title": "Arabic title", "scenes": [{"summary": "...", "prompt": "..."}]}
+""".trimIndent()
+
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instruction)))))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.9))
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            URLEncoder.encode(model.ifBlank { "gemini-flash-latest" }, "UTF-8") + ":generateContent"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 120_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey.trim())
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val msg = try { JSONObject(text).getJSONObject("error").getString("message") } catch (e: Exception) { text.take(200) }
+                error("Gemini $code: $msg")
+            }
+            val answer = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+            parse(answer)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parse(answer: String): Story {
+        val start = answer.indexOf('{')
+        val end = answer.lastIndexOf('}')
+        val o = JSONObject(answer.substring(start, end + 1))
+        val arr = o.getJSONArray("scenes")
+        val scenes = (0 until arr.length()).map {
+            val s = arr.getJSONObject(it)
+            Scene(s.optString("summary"), s.getString("prompt").replace("\n", " ").trim())
+        }.filter { it.prompt.isNotEmpty() }
+        require(scenes.isNotEmpty()) { "empty story" }
+        return Story(o.optString("title").ifBlank { "قصتي" }, scenes)
+    }
+
+    // -------------------------------------------------------- Offline (no key needed)
+
+    private data class Beat(val ar: String, val en: String)
+
+    /** Classic story arc. Picked evenly so any scene count keeps start, problem, climax and end. */
+    private val beats = listOf(
+        Beat("لقطة افتتاحية للمكان", "Opening establishing wide shot of the setting, slow camera push-in, calm atmosphere"),
+        Beat("تعريف بالبطل", "Introduce the main character in their everyday life, medium shot, gentle smile"),
+        Beat("البطل وحلمه أو هدفه", "The main character looks into the distance dreaming about their goal, close-up on the face"),
+        Beat("ظهور المشكلة", "Something unexpected goes wrong, the main character looks shocked, dramatic lighting change"),
+        Beat("القرار وبداية الرحلة", "The main character decides to act and sets off on a journey, tracking shot from behind"),
+        Beat("أول عقبة", "The main character faces a difficult obstacle and struggles, dynamic handheld camera"),
+        Beat("ظهور صديق أو مساعدة", "A friendly helper appears and offers help, warm light, two-shot"),
+        Beat("أصعب لحظة", "The darkest moment: the main character almost gives up, moody low light, slow motion"),
+        Beat("الذروة والمواجهة", "Climax: the main character bravely confronts the problem, epic wide shot, intense action"),
+        Beat("الانتصار", "Victory: the problem is solved, the main character celebrates, bright golden light"),
+        Beat("العودة والاحتفال", "The main character returns home and celebrates with friends, joyful atmosphere"),
+        Beat("المشهد الختامي", "Final shot: the main character watches the sunset, camera slowly pulls back, peaceful ending"),
+    )
+
+    fun offline(req: StoryRequest): Story {
+        val n = req.scenes.coerceIn(3, beats.size)
+        val picked = (0 until n).map { i -> beats[Math.round(i * (beats.size - 1f) / (n - 1)).toInt()] }
+        val chars = req.characters.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("; ")
+            .ifEmpty { "a young hero with a distinctive outfit" }
+        val setting = req.setting.trim().ifEmpty { "a place that fits the story" }
+        val scenes = picked.mapIndexed { i, b ->
+            val prompt = listOf(
+                "${req.style}, ${aspectWords(req.aspect)}, ${req.mood} mood.",
+                "Story: ${req.idea.trim()}.",
+                "Scene ${i + 1} of $n: ${b.en}.",
+                "Characters (keep identical in every scene): $chars.",
+                "Setting: $setting.",
+                "Cinematic lighting, smooth camera, no text, no subtitles.",
+            ).joinToString(" ")
+            Scene("${i + 1}. ${b.ar}", prompt)
+        }
+        return Story(req.idea.trim().take(40).ifEmpty { "قصتي" }, scenes)
+    }
+}

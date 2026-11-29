@@ -27,6 +27,17 @@ class Prefs(context: Context) {
     var nextIndex by int("nextIndex", 0)
     var savedLists by str("savedLists", "{}") // JSON: name -> prompts text
 
+    // Story Studio
+    var storyIdea by str("storyIdea", "")
+    var storyCharacters by str("storyCharacters", "")
+    var storySetting by str("storySetting", "")
+    var storyScenes by int("storyScenes", 6)
+    var storyAspect by str("storyAspect", "9:16")
+    var storyStyle by int("storyStyle", 0)
+    var storyMood by int("storyMood", 0)
+    var geminiKey by str("geminiKey", "")
+    var geminiModel by str("geminiModel", "gemini-flash-latest")
+
     /** Prompt list: one per line, blank lines and lines starting with # are skipped. */
     fun promptList(): List<String> =
         prompts.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }

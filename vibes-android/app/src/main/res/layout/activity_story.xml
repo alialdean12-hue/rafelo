@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/story_intro" android:textSize="14sp" />
+
+        <TextView style="@style/Section" android:text="@string/story_q_idea" />
+        <EditText android:id="@+id/idea" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="top|start" android:hint="@string/story_hint_idea" android:inputType="textMultiLine|textCapSentences" android:minLines="2" />
+
+        <TextView style="@style/Section" android:text="@string/story_q_characters" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/story_help_characters" android:textSize="12sp" />
+        <EditText android:id="@+id/characters" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="top|start" android:hint="@string/story_hint_characters" android:inputType="textMultiLine" android:minLines="2" />
+
+        <TextView style="@style/Label" android:text="@string/story_q_setting" />
+        <EditText android:id="@+id/setting" style="@style/Field" android:hint="@string/story_hint_setting" />
+
+        <TextView style="@style/Section" android:text="@string/story_q_look" />
+        <TextView style="@style/Label" android:text="@string/story_style" />
+        <Spinner android:id="@+id/style" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView style="@style/Label" android:text="@string/story_mood" />
+        <Spinner android:id="@+id/mood" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView style="@style/Label" android:text="@string/story_count" />
+        <Spinner android:id="@+id/sceneCount" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView style="@style/Label" android:text="@string/story_aspect" />
+        <RadioGroup android:id="@+id/aspect" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/a916" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aspect_916" />
+            <RadioButton android:id="@+id/a169" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aspect_169" />
+            <RadioButton android:id="@+id/a11" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aspect_11" />
+        </RadioGroup>
+
+        <TextView style="@style/Section" android:text="@string/story_q_ai" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/story_help_ai" android:textSize="12sp" />
+        <EditText android:id="@+id/apiKey" style="@style/Field" android:hint="@string/story_hint_key" android:inputType="textPassword" android:textDirection="ltr" />
+        <TextView android:id="@+id/keyHelp" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="6dp" android:text="@string/story_key_link" android:textColor="@color/brand" android:textStyle="bold" />
+
+        <Button android:id="@+id/btnAi" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:text="@string/story_btn_ai" />
+        <Button android:id="@+id/btnTemplate" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/story_btn_template" />
+        <ProgressBar android:id="@+id/storyBusy" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:visibility="gone" />
+
+        <TextView android:id="@+id/storyName" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/brand" android:visibility="gone" />
+        <LinearLayout android:id="@+id/sceneBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+
+        <Button android:id="@+id/btnSend" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:text="@string/story_btn_send" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

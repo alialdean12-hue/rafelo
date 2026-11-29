@@ -29,5 +29,10 @@
             android:theme="@style/Theme.RafeloVibes.Panel"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".StoryActivity"
+            android:theme="@style/Theme.RafeloVibes.Panel"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

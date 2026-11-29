@@ -62,6 +62,18 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     private val openPanel = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         updateIdle()
     }
+    private val openStory = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        status.text = ""
+        updateIdle()
+        if (r.resultCode == RESULT_OK && !automation.running) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.story_ready_title)
+                .setMessage(getString(R.string.story_ready_msg, prefs.promptList().size, prefs.project))
+                .setPositiveButton(R.string.btn_start) { _, _ -> automation.start(0) }
+                .setNegativeButton(R.string.later, null)
+                .show()
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,6 +101,10 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         findViewById<Button>(R.id.btnPick).setOnClickListener { showPickMenu() }
         findViewById<Button>(R.id.btnLog).setOnClickListener { showLog() }
         findViewById<Button>(R.id.btnHome).setOnClickListener { web.loadUrl(prefs.startUrl) }
+        findViewById<Button>(R.id.btnStory).setOnClickListener {
+            openStory.launch(Intent(this, StoryActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnFilm).setOnClickListener { showFilmDialog() }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -287,6 +303,64 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         if (running && !paused) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!running) updateIdle()
+    }
+
+    override fun finished(ok: Int, failed: Int) {
+        if (FilmMaker(this).clips(prefs.project, true).size >= 2) showFilmDialog()
+    }
+
+    // ------------------------------------------------------------------- Film
+
+    private fun showFilmDialog() {
+        if (automation.running) { toast(getString(R.string.film_wait)); return }
+        val input = android.widget.EditText(this).apply {
+            setText(prefs.project)
+            hint = getString(R.string.lbl_project)
+        }
+        val firstOnly = android.widget.CheckBox(this).apply {
+            text = getString(R.string.film_first_only)
+            isChecked = true
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(50, 20, 50, 0)
+            addView(TextView(this@MainActivity).apply { text = getString(R.string.film_help) })
+            addView(input)
+            addView(firstOnly)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.film_title)
+            .setView(box)
+            .setPositiveButton(R.string.film_make) { _, _ ->
+                makeFilm(input.text.toString().trim().ifEmpty { prefs.project }, firstOnly.isChecked)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun makeFilm(project: String, firstOnly: Boolean) {
+        val maker = FilmMaker(this)
+        val clips = maker.clips(project, firstOnly)
+        if (clips.size < 2) { toast(getString(R.string.film_not_enough, clips.size)); return }
+        bar.isIndeterminate = true
+        log("🎞️ ${getString(R.string.film_working, clips.size)}")
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        lifecycleScope.launch {
+            try {
+                val path = maker.make(project, clips)
+                log("🎬 $path")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.film_done)
+                    .setMessage(path)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            } catch (e: Exception) {
+                log("⚠️ ${getString(R.string.film_failed)}: ${e.message}")
+            } finally {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                updateIdle()
+            }
+        }
     }
 
     // --------------------------------------------------------------------- UI
