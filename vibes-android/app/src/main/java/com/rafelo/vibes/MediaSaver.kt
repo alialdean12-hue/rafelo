@@ -16,6 +16,9 @@ import java.net.URL
 /** Saves images and videos into the phone gallery under RafeloVibes/<project>/. */
 class MediaSaver(private val context: Context, private val userAgent: () -> String) {
 
+    /** The most recently saved video (used to take its last frame for scene linking). */
+    @Volatile var lastVideoUri: android.net.Uri? = null
+
     /** Downloads an http(s) URL with the WebView's cookies. Returns the saved file name. */
     suspend fun saveUrl(url: String, baseName: String, project: String, referer: String?): String =
         withContext(Dispatchers.IO) {
@@ -81,6 +84,7 @@ class MediaSaver(private val context: Context, private val userAgent: () -> Stri
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
+            if (isVideo) lastVideoUri = uri
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

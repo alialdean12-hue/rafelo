@@ -333,6 +333,127 @@
     return { text: out.join('\n').slice(0, 12000) };
   };
 
+  // ---- Scene linking: last frame of the previous clip becomes the next clip's start frame ----
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function waitFor(fn, ms) {
+    var t = Date.now();
+    while (Date.now() - t < ms) { var v = fn(); if (v) return v; await sleep(250); }
+    return null;
+  }
+  function byText(re, root) {
+    var els = (root || document).querySelectorAll('button, [role="button"], [role="tab"], a, label');
+    for (var i = 0; i < els.length; i++) if (visible(els[i]) && re.test(label(els[i]))) return els[i];
+    return null;
+  }
+  function topDialog() {
+    var d = Array.prototype.filter.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'), visible);
+    return d[d.length - 1] || null;
+  }
+  function dataUrlToFile(dataUrl, name) {
+    var parts = dataUrl.split(','), mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    var bin = atob(parts[1]), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new File([arr], name, { type: mime });
+  }
+  function giveFile(input, file) {
+    var dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function hookFilePicker() {
+    if (R._hooked) return;
+    R._hooked = true;
+    var orig = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () {
+      // While we have a frame to upload, hand it over instead of opening the phone's file picker.
+      if (this.type === 'file' && R._pendingFile) { var f = R._pendingFile; R._pendingFile = null; giveFile(this, f); return; }
+      return orig.apply(this, arguments);
+    };
+  }
+
+  // Reads the last frame of a video in the page (fallback when the app has no downloaded file).
+  R.lastFrame = function (url) {
+    R._frame = null; R._frameErr = null;
+    fetch(url).then(function (r) { return r.blob(); }).then(function (b) {
+      var u = URL.createObjectURL(b), v = document.createElement('video');
+      v.muted = true; v.preload = 'auto'; v.playsInline = true;
+      v.addEventListener('loadedmetadata', function () { v.currentTime = Math.max(0, (v.duration || 0) - 0.15); }, { once: true });
+      v.addEventListener('seeked', function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = v.videoWidth; c.height = v.videoHeight;
+          c.getContext('2d').drawImage(v, 0, 0);
+          R._frame = c.toDataURL('image/jpeg', 0.92);
+        } catch (e) { R._frameErr = String(e); }
+        URL.revokeObjectURL(u);
+      }, { once: true });
+      v.addEventListener('error', function () { R._frameErr = 'video error'; }, { once: true });
+      v.src = u;
+    }).catch(function (e) { R._frameErr = String(e); });
+    return { ok: true };
+  };
+  R.frameState = function () { return { ready: !!R._frame, error: R._frameErr }; };
+  R.takeFrame = function () { var f = R._frame; R._frame = null; return { frame: f || '' }; };
+
+  var RE_TOGGLE = /start,?\s*end frame|إطار البداية والنهاية|الإطار الافتتاحي والختامي/i;
+  var RE_ADD_START = /add start frame|إضافة إطار البداية|إضافة الإطار الافتتاحي|إطار البداية/i;
+  var RE_UPLOAD = /upload|تحميل|رفع/i;
+  var RE_ADD_TO_VIDEO = /add to video|إضافة إلى الفيديو/i;
+
+  // Opens "Add start frame", uploads the image and confirms. Progress is read with sfState().
+  R.setStartFrame = function (dataUrl) {
+    R._sf = 'working';
+    (async function () {
+      try {
+        hookFilePicker();
+        R._pendingFile = dataUrlToFile(dataUrl, 'rafelo-start-frame.jpg');
+        var add = byText(RE_ADD_START);
+        if (!add) {
+          var tog = byText(RE_TOGGLE);
+          if (tog) { tap(tog); await sleep(800); }
+          add = await waitFor(function () { return byText(RE_ADD_START); }, 4000);
+        }
+        if (!add) throw 'no "Add start frame" button';
+        tap(add);
+        var dlg = await waitFor(topDialog, 5000);
+        if (!dlg) throw 'start-frame window did not open';
+        var up = await waitFor(function () { return byText(RE_UPLOAD, dlg); }, 4000);
+        if (!up) throw 'no upload button';
+        tap(up);
+        await sleep(1500);
+        if (R._pendingFile) {
+          // The site did not call input.click(): put the file into its file field directly.
+          var inputs = document.querySelectorAll('input[type="file"]');
+          var inp = inputs[inputs.length - 1];
+          if (!inp) throw 'no file field';
+          var f = R._pendingFile; R._pendingFile = null;
+          giveFile(inp, f);
+        }
+        // Wait for "Add to video" to become active (the upload finished); select the image if needed.
+        var t0 = Date.now(), clickedThumb = false;
+        while (Date.now() - t0 < 45000) {
+          var d = topDialog();
+          if (!d) break; // the window closed by itself: frame added
+          var btn = byText(RE_ADD_TO_VIDEO, d);
+          if (btn && enabled(btn)) { tap(btn); await sleep(1200); break; }
+          if (!clickedThumb && Date.now() - t0 > 6000) {
+            var imgs = Array.prototype.filter.call(d.querySelectorAll('img'), visible);
+            if (imgs.length) { tap(imgs[0]); clickedThumb = true; }
+          }
+          await sleep(500);
+        }
+        R._sf = topDialog() ? 'error: window still open' : 'done';
+      } catch (e) {
+        R._pendingFile = null;
+        R._sf = 'error: ' + e;
+      }
+    })();
+    return { ok: true };
+  };
+  R.sfState = function () { return { state: R._sf || '' }; };
+
   R.test = function () {
     var input = findInput();
     var btn = findSend(input);

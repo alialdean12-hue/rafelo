@@ -204,6 +204,7 @@ class StoryActivity : AppCompatActivity() {
             prefs.project = MediaSaver.safe(s.title)
             prefs.mediaType = "video"
             prefs.aspect = request().aspect
+            prefs.chainScenes = findViewById<android.widget.CheckBox>(R.id.storyChain).isChecked
             prefs.prefix = ""
             prefs.suffix = ""
             prefs.nextIndex = 0

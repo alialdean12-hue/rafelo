@@ -153,4 +153,9 @@
     <string name="story_gemini_fallback">The Gemini key did not work, so the free writer was used. Reason: %1$s</string>
     <string name="bible_label">🔒 Fixed look (added to every scene as is)</string>
     <string name="bible_help">The style and every character in detail. The same text is pasted into every scene so characters stay identical. You can edit it.</string>
+    <string name="lbl_chain">🔗 Link scenes: the last frame of each scene becomes the start of the next</string>
+    <string name="chain_help">Uses the site’s Start, end frame button so characters and places carry over between scenes. Needs auto-download on.</string>
+    <string name="log_linking">Linking to previous scene: uploading its last frame as start…</string>
+    <string name="log_linked">Last frame set as this scene’s start</string>
+    <string name="log_link_failed">Could not link the scene, continuing without it</string>
 </resources>

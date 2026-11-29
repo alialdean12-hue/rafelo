@@ -27,6 +27,7 @@ class Prefs(context: Context) {
     var nextIndex by int("nextIndex", 0)
     var desktopMode by bool("desktopMode", true)
     var perPrompt by int("perPrompt", 1)
+    var chainScenes by bool("chainScenes", false)
     var aspect by str("aspect", "9:16") // "" = leave it to the site
     private var settingsVersion by int("settingsVersion", 0)
 

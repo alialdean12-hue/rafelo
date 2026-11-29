@@ -64,6 +64,7 @@ class PanelActivity : AppCompatActivity() {
         text(R.id.busySel).setText(prefs.busySelector)
         findViewById<CheckBox>(R.id.useEnter).isChecked = prefs.useEnter
         findViewById<CheckBox>(R.id.autoDownload).isChecked = prefs.autoDownload
+        findViewById<CheckBox>(R.id.chainScenes).isChecked = prefs.chainScenes
         findViewById<RadioGroup>(R.id.mediaType).check(
             when (prefs.mediaType) { "video" -> R.id.typeVideo; "image" -> R.id.typeImage; else -> R.id.typeAll }
         )
@@ -109,6 +110,7 @@ class PanelActivity : AppCompatActivity() {
         prefs.busySelector = text(R.id.busySel).text.toString().trim()
         prefs.useEnter = findViewById<CheckBox>(R.id.useEnter).isChecked
         prefs.autoDownload = findViewById<CheckBox>(R.id.autoDownload).isChecked
+        prefs.chainScenes = findViewById<CheckBox>(R.id.chainScenes).isChecked
         prefs.mediaType = when (findViewById<RadioGroup>(R.id.mediaType).checkedRadioButtonId) {
             R.id.typeVideo -> "video"; R.id.typeImage -> "image"; else -> "all"
         }

@@ -25,6 +25,8 @@ class Automation(
         suspend fun fetchBlob(url: String): Pair<String, String>?
         val saver: MediaSaver
         fun pageUrl(): String?
+        /** Last frame of the last saved video (or of [pageVideoUrl] read in the page), as a data URL. */
+        suspend fun lastFrame(pageVideoUrl: String?): String?
         /** True only when the browser is on vibes.ai — we never type anywhere else. */
         fun onSite(): Boolean
         fun offSite()
@@ -38,6 +40,9 @@ class Automation(
     @Volatile var paused = false
         private set
     val running get() = job?.isActive == true
+
+    /** Address of the first video of the previous prompt (for scene linking). */
+    private var lastVideoUrl: String? = null
 
     /** Media we already saved this session, so a result is never downloaded twice. */
     private val saved = HashSet<String>()
@@ -100,6 +105,8 @@ class Automation(
             val text = if (prefs.aspect.isBlank()) body else "Create $kind with aspect ratio ${prefs.aspect}: $body"
             host.progress(i, total, "▶ ${i + 1}/$total")
             host.log("▶ [${i + 1}/$total] $text")
+
+            if (prefs.chainScenes && i > from && lastVideoUrl != null) linkPreviousScene()
 
             var success = false
             for (attempt in 0..prefs.retries) {
@@ -195,6 +202,23 @@ class Automation(
         return save(known, index, text)
     }
 
+    /** Puts the previous clip's last frame as this clip's start frame. Failure is logged, not fatal. */
+    private suspend fun linkPreviousScene() {
+        ensureOnSite()
+        host.log("🔗 ${Strings.linking}")
+        val frame = host.lastFrame(lastVideoUrl)
+        if (frame.isNullOrEmpty()) { host.log("⚠️ ${Strings.linkFailed}: no frame"); return }
+        host.js("__rafelo.setStartFrame(${JSONObject.quote(frame)})")
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < 70_000) {
+            delay(1_000)
+            val st = jsonObj(host.js("__rafelo.sfState()"))?.optString("state").orEmpty()
+            if (st == "done") { host.log("🔗 ${Strings.linked}"); delay(1_000); return }
+            if (st.startsWith("error")) { host.log("⚠️ ${Strings.linkFailed}: $st"); return }
+        }
+        host.log("⚠️ ${Strings.linkFailed}: timeout")
+    }
+
     private fun wanted(type: String) = when (prefs.mediaType) {
         "video" -> type == "video"
         "image" -> type == "image"
@@ -206,6 +230,7 @@ class Automation(
         // vibes.ai makes several versions per prompt; keep only as many as the user wants.
         all.drop(prefs.perPrompt).forEach { saved.add(it.first) }
         val items = all.take(prefs.perPrompt.coerceAtLeast(1))
+        items.firstOrNull { it.second == "video" }?.let { lastVideoUrl = it.first }
         if (!prefs.autoDownload) { items.forEach { saved.add(it.first) }; return true }
         var any = false
         items.forEachIndexed { n, (url, _) ->

@@ -403,6 +403,20 @@ class MainActivity : AppCompatActivity(), Automation.Host {
 
     override fun pageUrl(): String? = web.url
 
+    override suspend fun lastFrame(pageVideoUrl: String?): String? {
+        saver.lastVideoUri?.let { uri -> FrameGrabber.lastFrame(this, uri)?.let { return it } }
+        val url = pageVideoUrl ?: return null
+        // No downloaded file: read the frame inside the page.
+        js("__rafelo.lastFrame(${org.json.JSONObject.quote(url)})")
+        repeat(60) {
+            kotlinx.coroutines.delay(500)
+            val st = Automation.jsonObj(js("__rafelo.frameState()")) ?: return@repeat
+            if (st.optBoolean("ready")) return Automation.jsonObj(js("__rafelo.takeFrame()"))?.optString("frame")
+            if (st.optString("error").isNotEmpty() && st.optString("error") != "null") return null
+        }
+        return null
+    }
+
     override fun onSite(): Boolean = isVibes(Uri.parse(web.url ?: "").host)
 
     override fun offSite() {

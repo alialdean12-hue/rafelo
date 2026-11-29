@@ -163,4 +163,9 @@
     <string name="story_gemini_fallback">مفتاح Gemini لم يعمل، فاستخدمتُ الكاتب المجاني. السبب: %1$s</string>
     <string name="bible_label">🔒 الشكل الثابت (يُضاف كما هو لكل مشهد)</string>
     <string name="bible_help">وصف الأسلوب وكل شخصية بالتفصيل. يُلصق نفس النص في كل مشهد حتى تبقى الشخصيات متطابقة. يمكنك تعديله.</string>
+    <string name="lbl_chain">🔗 ربط المشاهد: آخر لقطة من كل مشهد تصبح بداية المشهد التالي</string>
+    <string name="chain_help">يستخدم زر Start, end frame في الموقع، فيبقى شكل الشخصيات والمكان متصلًا بين المشاهد. يحتاج تفعيل التنزيل التلقائي.</string>
+    <string name="log_linking">ربط المشهد بالسابق: رفع آخر لقطة كبداية…</string>
+    <string name="log_linked">تم وضع آخر لقطة كبداية للمشهد</string>
+    <string name="log_link_failed">تعذّر ربط المشهد، سأكمل بدونه</string>
 </resources>
