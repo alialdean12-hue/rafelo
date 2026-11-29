@@ -148,4 +148,6 @@
     <string name="log_not_accepted">The prompt is still in the box, the send button seems wrong — use 🎯 Pick → Send button</string>
     <string name="report_item">🔍 Page report (send to developer)</string>
     <string name="lbl_per_prompt">How many videos to download per prompt? (the site makes several versions)</string>
+    <string name="lbl_aspect">Video format (written at the start of the prompt, as the site expects)</string>
+    <string name="aspect_none">None</string>
 </resources>

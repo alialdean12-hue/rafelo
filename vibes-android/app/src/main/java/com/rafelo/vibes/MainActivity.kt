@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         setContentView(R.layout.activity_main)
         Strings.init(this)
         prefs = Prefs(this)
+        prefs.migrate()
         agentJs = assets.open("agent.js").bufferedReader().use { it.readText() }
 
         web = findViewById(R.id.web)

@@ -183,6 +183,7 @@ class StoryActivity : AppCompatActivity() {
             prefs.prompts = prompts.joinToString("\n")
             prefs.project = MediaSaver.safe(s.title)
             prefs.mediaType = "video"
+            prefs.aspect = request().aspect
             prefs.prefix = ""
             prefs.suffix = ""
             prefs.nextIndex = 0

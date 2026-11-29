@@ -31,6 +31,13 @@
             <Button android:id="@+id/btnClear" style="@style/BarButton" android:text="@string/btn_clear" />
         </LinearLayout>
 
+        <TextView style="@style/Label" android:text="@string/lbl_aspect" />
+        <RadioGroup android:id="@+id/aspectRg" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/as916" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="9:16" />
+            <RadioButton android:id="@+id/as169" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16:9" />
+            <RadioButton android:id="@+id/as11" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1:1" />
+            <RadioButton android:id="@+id/asNone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aspect_none" />
+        </RadioGroup>
         <TextView style="@style/Label" android:text="@string/lbl_prefix" />
         <EditText android:id="@+id/prefix" style="@style/Field" android:hint="@string/hint_prefix" />
         <TextView style="@style/Label" android:text="@string/lbl_suffix" />

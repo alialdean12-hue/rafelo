@@ -93,8 +93,11 @@ class Automation(
         for (i in from until total) {
             waitWhilePaused()
             prefs.nextIndex = i
-            val text = listOf(prefs.prefix.trim(), prompts[i], prefs.suffix.trim())
+            val body = listOf(prefs.prefix.trim(), prompts[i], prefs.suffix.trim())
                 .filter { it.isNotEmpty() }.joinToString(" ")
+            // vibes.ai reads the format from the prompt itself.
+            val kind = if (prefs.mediaType == "image") "image" else "video"
+            val text = if (prefs.aspect.isBlank()) body else "Create $kind with aspect ratio ${prefs.aspect}: $body"
             host.progress(i, total, "▶ ${i + 1}/$total")
             host.log("▶ [${i + 1}/$total] $text")
 
@@ -148,7 +151,7 @@ class Automation(
         delay(3_000)
         val quoted = JSONObject.quote(text)
         if (jsonObj(host.js("__rafelo.inputHas($quoted)"))?.optBoolean("has") == true) {
-            host.js("__rafelo.enter()")
+            host.js(if (prefs.useEnter) "__rafelo.send()" else "__rafelo.enter()")
             delay(3_000)
             if (jsonObj(host.js("__rafelo.inputHas($quoted)"))?.optBoolean("has") == true) {
                 host.log("⚠️ ${Strings.notAccepted}")
@@ -178,7 +181,10 @@ class Automation(
                 }
                 if (fresh != known) { known = fresh; lastChange = now }
                 val busy = st.optBoolean("busy")
-                if (known.isNotEmpty() && !busy && now - lastChange >= stableMs) break
+                val stable = now - lastChange >= stableMs
+                val enough = known.size >= prefs.perPrompt
+                // Some pages always show a spinner somewhere, so "enough + stable" is also done.
+                if (known.isNotEmpty() && stable && (enough || !busy)) break
             }
             if (now - start > timeoutMs) {
                 host.log("⏱ ${Strings.timeout}")

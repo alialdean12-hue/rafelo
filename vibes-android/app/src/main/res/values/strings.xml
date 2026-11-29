@@ -158,4 +158,6 @@
     <string name="log_not_accepted">الأمر ما زال في المربع، يبدو أن زر الإرسال غير صحيح — استخدم 🎯 تحديد ← زر الإرسال</string>
     <string name="report_item">🔍 تقرير الصفحة (أرسله للمطوّر)</string>
     <string name="lbl_per_prompt">كم فيديو أنزّل من كل أمر؟ (الموقع يصنع عدة نسخ)</string>
+    <string name="lbl_aspect">مقاس الفيديو (يُكتب في بداية الأمر كما يفهمه الموقع)</string>
+    <string name="aspect_none">بدون</string>
 </resources>

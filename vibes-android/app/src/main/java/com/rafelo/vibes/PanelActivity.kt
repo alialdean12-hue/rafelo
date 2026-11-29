@@ -55,6 +55,9 @@ class PanelActivity : AppCompatActivity() {
         text(R.id.retries).setText(prefs.retries.toString())
         text(R.id.minSize).setText(prefs.minMediaSize.toString())
         text(R.id.perPrompt).setText(prefs.perPrompt.toString())
+        findViewById<RadioGroup>(R.id.aspectRg).check(
+            when (prefs.aspect) { "16:9" -> R.id.as169; "1:1" -> R.id.as11; "" -> R.id.asNone; else -> R.id.as916 }
+        )
         text(R.id.startUrl).setText(prefs.startUrl)
         text(R.id.inputSel).setText(prefs.inputSelector)
         text(R.id.sendSel).setText(prefs.sendSelector)
@@ -97,6 +100,9 @@ class PanelActivity : AppCompatActivity() {
         prefs.retries = num(R.id.retries, 2).coerceIn(0, 10)
         prefs.minMediaSize = num(R.id.minSize, 256)
         prefs.perPrompt = num(R.id.perPrompt, 1).coerceIn(1, 8)
+        prefs.aspect = when (findViewById<RadioGroup>(R.id.aspectRg).checkedRadioButtonId) {
+            R.id.as169 -> "16:9"; R.id.as11 -> "1:1"; R.id.asNone -> ""; else -> "9:16"
+        }
         prefs.startUrl = text(R.id.startUrl).text.toString().trim().ifEmpty { "https://vibes.ai/" }
         prefs.inputSelector = text(R.id.inputSel).text.toString().trim()
         prefs.sendSelector = text(R.id.sendSel).text.toString().trim()
