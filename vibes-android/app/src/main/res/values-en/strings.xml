@@ -131,4 +131,11 @@
     <string name="film_working">Joining %1$d scenes…</string>
     <string name="film_done">✅ The film is in your gallery</string>
     <string name="film_failed">Film joining failed</string>
+    <string name="log_offsite">Current page is not vibes.ai — paused so nothing is typed on another site</string>
+    <string name="offsite_title">⛔ You are not on vibes.ai</string>
+    <string name="offsite_msg">Paused because the open page is not %1$s. Nothing is typed or tapped outside it. Go back to the site, then tap ▶ Resume.</string>
+    <string name="offsite_go">Go to vibes.ai</string>
+    <string name="login_returning">↩️ Returning to vibes.ai to finish signing in…</string>
+    <string name="story_busy">✍️ Writing the story… this can take up to a minute</string>
+    <string name="story_written">✅ Story written: %1$d scenes — scroll down to review</string>
 </resources>

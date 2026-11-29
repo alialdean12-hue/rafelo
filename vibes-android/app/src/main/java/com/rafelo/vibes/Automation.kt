@@ -25,6 +25,9 @@ class Automation(
         suspend fun fetchBlob(url: String): Pair<String, String>?
         val saver: MediaSaver
         fun pageUrl(): String?
+        /** True only when the browser is on vibes.ai — we never type anywhere else. */
+        fun onSite(): Boolean
+        fun offSite()
         fun log(msg: String)
         fun progress(done: Int, total: Int, status: String)
         fun runningChanged(running: Boolean, paused: Boolean)
@@ -69,6 +72,20 @@ class Automation(
 
     private suspend fun waitWhilePaused() { while (paused) delay(500) }
 
+    /** Pauses the queue while the browser is not on vibes.ai (e.g. on a Facebook page). */
+    private suspend fun ensureOnSite() {
+        while (!host.onSite()) {
+            if (!paused) {
+                paused = true
+                host.log("⛔ ${Strings.offSite}")
+                host.runningChanged(true, true)
+                host.offSite()
+            }
+            delay(1_000)
+            waitWhilePaused()
+        }
+    }
+
     private suspend fun runQueue(prompts: List<String>, from: Int) {
         val total = prompts.size
         var ok = 0
@@ -83,6 +100,7 @@ class Automation(
 
             var success = false
             for (attempt in 0..prefs.retries) {
+                ensureOnSite()
                 if (attempt > 0) {
                     host.log("🔁 ${Strings.retry} $attempt")
                     delay(5_000)
@@ -113,6 +131,7 @@ class Automation(
         jsonArray(host.js("__rafelo.snapshot()"))?.let { a -> for (k in 0 until a.length()) before.add(a.getString(k)) }
         before.addAll(saved)
 
+        ensureOnSite()
         val sub = jsonObj(host.js("__rafelo.submit(${JSONObject.quote(text)}, ${prefs.useEnter})"))
         if (sub == null || !sub.optBoolean("ok")) {
             host.log("⚠️ ${Strings.noInput} (${sub?.optString("error") ?: "no page"})")

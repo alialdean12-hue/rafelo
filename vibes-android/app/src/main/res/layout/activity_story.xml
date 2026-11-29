@@ -51,6 +51,8 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/story_btn_template" />
         <ProgressBar android:id="@+id/storyBusy" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal" android:visibility="gone" />
+        <TextView android:id="@+id/busyText" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:text="@string/story_busy" android:visibility="gone" />
 
         <TextView android:id="@+id/storyName" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/brand" android:visibility="gone" />

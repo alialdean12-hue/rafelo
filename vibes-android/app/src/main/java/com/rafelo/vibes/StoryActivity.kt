@@ -122,7 +122,7 @@ class StoryActivity : AppCompatActivity() {
                 .setNegativeButton(android.R.string.cancel, null).show()
             return
         }
-        busy.visibility = View.VISIBLE
+        setBusy(true)
         lifecycleScope.launch {
             try {
                 show(StoryWriter.withGemini(req, prefs.geminiKey, prefs.geminiModel))
@@ -133,9 +133,16 @@ class StoryActivity : AppCompatActivity() {
                     .setPositiveButton(R.string.story_use_template) { _, _ -> show(StoryWriter.offline(req)) }
                     .setNegativeButton(android.R.string.cancel, null).show()
             } finally {
-                busy.visibility = View.GONE
+                setBusy(false)
             }
         }
+    }
+
+    private fun setBusy(on: Boolean) {
+        busy.visibility = if (on) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.busyText).visibility = if (on) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btnAi).isEnabled = !on
+        findViewById<Button>(R.id.btnTemplate).isEnabled = !on
     }
 
     /** Shows each scene: the Arabic summary and an editable prompt. */
@@ -163,9 +170,9 @@ class StoryActivity : AppCompatActivity() {
             promptFields.add(edit)
         }
         findViewById<Button>(R.id.btnSend).visibility = View.VISIBLE
-        findViewById<View>(R.id.scroll).post {
-            (findViewById<View>(R.id.scroll) as android.widget.ScrollView).smoothScrollTo(0, titleView.top)
-        }
+        val scroll = findViewById<android.widget.ScrollView>(R.id.scroll)
+        scroll.postDelayed({ scroll.smoothScrollTo(0, titleView.top) }, 150)
+        toast(getString(R.string.story_written, s.scenes.size))
     }
 
     private fun sendToQueue() {

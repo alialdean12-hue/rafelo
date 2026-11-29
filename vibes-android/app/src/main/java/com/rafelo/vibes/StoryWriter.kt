@@ -60,16 +60,40 @@ Reply with JSON only, in this shape:
 {"title": "Arabic title", "scenes": [{"summary": "...", "prompt": "..."}]}
 """.trimIndent()
 
+        // Try the fast settings first; fall back if a model name or option is not accepted.
+        val models = listOf(model.ifBlank { "gemini-flash-latest" }, "gemini-2.5-flash", "gemini-flash-latest").distinct()
+        var lastError: Exception? = null
+        for (m in models) {
+            for (fast in listOf(true, false)) {
+                try {
+                    return@withContext parse(call(instruction, apiKey, m, fast))
+                } catch (e: GeminiHttp) {
+                    lastError = e
+                    // Wrong key / quota: trying other models will not help.
+                    if (e.code == 401 || e.code == 403 || e.code == 429) throw e
+                } catch (e: org.json.JSONException) {
+                    lastError = e
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Gemini")
+    }
+
+    class GeminiHttp(val code: Int, msg: String) : Exception(msg)
+
+    private fun call(instruction: String, apiKey: String, model: String, fast: Boolean): String {
+        val gen = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.9)
+        if (fast) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instruction)))))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.9))
+            .put("generationConfig", gen)
         val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-            URLEncoder.encode(model.ifBlank { "gemini-flash-latest" }, "UTF-8") + ":generateContent"
+            URLEncoder.encode(model, "UTF-8") + ":generateContent"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            connectTimeout = 30_000
-            readTimeout = 120_000
+            connectTimeout = 20_000
+            readTimeout = 90_000
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("x-goog-api-key", apiKey.trim())
         }
@@ -80,11 +104,10 @@ Reply with JSON only, in this shape:
                 ?.bufferedReader()?.use { it.readText() } ?: ""
             if (code !in 200..299) {
                 val msg = try { JSONObject(text).getJSONObject("error").getString("message") } catch (e: Exception) { text.take(200) }
-                error("Gemini $code: $msg")
+                throw GeminiHttp(code, "Gemini $code: $msg")
             }
-            val answer = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+            return JSONObject(text).getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            parse(answer)
         } finally {
             conn.disconnect()
         }

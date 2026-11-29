@@ -115,13 +115,21 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.startUrl)
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else {
+            CookieKeeper.restore(this)
+            web.loadUrl(prefs.startUrl)
+        }
         updateIdle()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieKeeper.save(this)
     }
 
     override fun onDestroy() {
@@ -168,6 +176,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             override fun onPageFinished(view: WebView, url: String?) {
                 view.evaluateJavascript(agentJs, null)
                 CookieManager.getInstance().flush()
+                followLogin(url)
                 if (!automation.running) updateIdle()
             }
         }
@@ -204,16 +213,63 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         }
     }
 
-    /** Non-web links (intent://, fb://, market://) go to the system; web links stay inside. */
+    /**
+     * Web links stay inside. Links that try to hand the login over to the Facebook / Instagram
+     * apps (intent://, fb://) are kept in the browser too, otherwise the login never returns here.
+     */
     private fun handleExternal(uri: Uri): Boolean {
         val scheme = uri.scheme ?: return false
         if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" || scheme == "data") return false
-        try {
-            val intent = if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
-            else Intent(Intent.ACTION_VIEW, uri)
-            startActivity(intent)
-        } catch (_: Exception) { }
-        return true
+        if (scheme == "intent") {
+            try {
+                val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                intent.getStringExtra("browser_fallback_url")?.let { web.loadUrl(it) }
+            } catch (_: Exception) { }
+            return true
+        }
+        if (scheme in setOf("mailto", "tel", "market")) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
+        }
+        return true // fb://, instagram://, fb-messenger:// … ignored
+    }
+
+    // ------------------------------------------------------------ Meta login
+
+    private var loginFlow = false
+    private var loginRetries = 0
+
+    private fun isVibes(host: String?) = host != null && (host == siteHost() || host.endsWith(".${siteHost()}"))
+    private fun siteHost(): String = (Uri.parse(prefs.startUrl).host ?: "vibes.ai").removePrefix("www.")
+
+    private fun isMetaHome(uri: Uri): Boolean {
+        val h = uri.host ?: return false
+        val social = h.endsWith("facebook.com") || h.endsWith("instagram.com")
+        val path = uri.path ?: ""
+        return social && (path.isEmpty() || path == "/" || path == "/home.php" || path == "/home")
+    }
+
+    /**
+     * vibes.ai logs in through auth.meta.com. Inside an app the Facebook step sometimes lands on
+     * the Facebook home page instead of coming back; when that happens we restart the vibes login,
+     * which now passes straight through because Facebook is already signed in.
+     */
+    private fun followLogin(url: String?) {
+        val uri = Uri.parse(url ?: return)
+        val h = uri.host ?: return
+        when {
+            h.endsWith("auth.meta.com") || h.endsWith("auth.meta.ai") || (uri.path ?: "").contains("meta-oidc") -> loginFlow = true
+            isVibes(h) -> { loginFlow = false; loginRetries = 0 }
+            isMetaHome(uri) && (loginFlow || loginRetries == 0) -> {
+                if (loginRetries < 2) {
+                    loginRetries++
+                    toast(getString(R.string.login_returning))
+                    web.loadUrl("https://${siteHost()}/api/meta-oidc/start")
+                } else {
+                    loginFlow = false
+                    web.loadUrl(prefs.startUrl)
+                }
+            }
+        }
     }
 
     /** Login flows (Meta / Facebook) may open a popup window; show it in a full-screen dialog. */
@@ -224,6 +280,10 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         val dialog = Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleExternal(request.url)
+            override fun onPageFinished(view: WebView, url: String?) {
+                val uri = Uri.parse(url ?: return)
+                if (isVibes(uri.host) || isMetaHome(uri)) dialog.dismiss()
+            }
         }
         popup.webChromeClient = object : WebChromeClient() {
             override fun onCloseWindow(window: WebView) {
@@ -277,6 +337,17 @@ class MainActivity : AppCompatActivity(), Automation.Host {
     }
 
     override fun pageUrl(): String? = web.url
+
+    override fun onSite(): Boolean = isVibes(Uri.parse(web.url ?: "").host)
+
+    override fun offSite() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.offsite_title)
+            .setMessage(getString(R.string.offsite_msg, siteHost()))
+            .setPositiveButton(R.string.offsite_go) { _, _ -> web.loadUrl(prefs.startUrl) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     override fun log(msg: String) {
         val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())

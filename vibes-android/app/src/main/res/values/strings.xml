@@ -141,4 +141,11 @@
     <string name="film_working">جاري تجميع %1$d مشاهد…</string>
     <string name="film_done">✅ الفيلم جاهز في المعرض</string>
     <string name="film_failed">فشل تجميع الفيلم</string>
+    <string name="log_offsite">الصفحة الحالية ليست vibes.ai — أوقفتُ العمل حتى لا أكتب في موقع آخر</string>
+    <string name="offsite_title">⛔ أنت لست في vibes.ai</string>
+    <string name="offsite_msg">أوقفتُ العمل مؤقتًا لأن الصفحة المفتوحة ليست %1$s. لن أكتب أو أضغط على أي شيء خارجه. ارجع إلى الموقع ثم اضغط ▶ متابعة.</string>
+    <string name="offsite_go">اذهب إلى vibes.ai</string>
+    <string name="login_returning">↩️ جاري الرجوع إلى vibes.ai لإكمال تسجيل الدخول…</string>
+    <string name="story_busy">✍️ جاري كتابة القصة… قد يستغرق ذلك حتى دقيقة</string>
+    <string name="story_written">✅ كُتبت القصة: %1$d مشاهد — انزل للأسفل لمراجعتها</string>
 </resources>
