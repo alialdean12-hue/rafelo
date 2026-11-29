@@ -307,6 +307,38 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             .show()
     }
 
+    /** Login flows (Meta / Facebook) may open a popup window; show it in a full-screen dialog. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openPopup(resultMsg: Message) {
+        val popup = WebView(this)
+        configure(popup)
+        val dialog = Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleExternal(request.url)
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                trail("🪟", url)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                val uri = Uri.parse(url ?: return)
+                when {
+                    isVibes(uri.host) -> { dialog.dismiss(); web.loadUrl(url) }
+                    isMetaHome(uri) -> { dialog.dismiss(); loginFlow = true; followLogin(url) }
+                }
+            }
+        }
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onCloseWindow(window: WebView) {
+                dialog.dismiss()
+            }
+        }
+        dialog.setContentView(popup, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        dialog.setOnDismissListener { popup.destroy() }
+        dialog.show()
+        (resultMsg.obj as WebView.WebViewTransport).webView = popup
+        resultMsg.sendToTarget()
+    }
+
     inner class Bridge {
         @JavascriptInterface fun config(): String = prefs.jsConfig()
 
