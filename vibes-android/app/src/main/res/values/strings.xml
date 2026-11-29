@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rafelo Vibes</string>
+
+    <string name="btn_start">▶ تشغيل</string>
+    <string name="btn_pause">⏸ إيقاف مؤقت</string>
+    <string name="btn_resume">▶ متابعة</string>
+    <string name="btn_stop">⏹ إنهاء</string>
+    <string name="btn_panel">📝 الأوامر</string>
+    <string name="btn_pick">🎯 تحديد</string>
+    <string name="btn_log">📊 السجل</string>
+    <string name="btn_home">🏠</string>
+
+    <string name="status_ready">جاهز — %1$d أمر في القائمة</string>
+    <string name="saved_to">تم الحفظ: %1$s</string>
+    <string name="resume_question">توقّف العمل سابقًا عند الأمر %1$d من %2$d. هل تتابع من هناك؟</string>
+    <string name="resume_continue">متابعة</string>
+    <string name="resume_restart">من البداية</string>
+
+    <string name="pick_title">تحديد عناصر الموقع</string>
+    <string name="pick_input">✏️ مربع كتابة الأمر</string>
+    <string name="pick_send">📨 زر الإرسال / التوليد</string>
+    <string name="pick_busy">⏳ مؤشر التحميل (اختياري)</string>
+    <string name="pick_test">🧪 اختبار: هل وجدتُ العناصر؟</string>
+    <string name="pick_reset">♻️ مسح التحديدات (اكتشاف تلقائي)</string>
+    <string name="pick_banner">🎯 اضغط على العنصر المطلوب في الصفحة — أو اضغط هذا الشريط للإلغاء</string>
+    <string name="pick_saved">✅ تم حفظ العنصر</string>
+    <string name="pick_cancelled">تم الإلغاء</string>
+    <string name="pick_reset_done">تم مسح التحديدات</string>
+    <string name="test_result">مربع الكتابة: %1$s\nزر الإرسال: %2$s\nالوسائط الظاهرة في الصفحة: %3$d\n\n(تم تلوين العناصر التي وُجدت في الصفحة)</string>
+    <string name="test_no_page">الصفحة لم تُحمَّل بعد.</string>
+
+    <string name="log_title">سجل العمل</string>
+    <string name="log_share">مشاركة / تصدير</string>
+    <string name="log_clear">مسح</string>
+    <string name="log_empty">لا يوجد شيء بعد.</string>
+    <string name="log_no_prompts">قائمة الأوامر فارغة — أضف أوامر أولًا.</string>
+    <string name="log_stopped">⏹ تم الإنهاء</string>
+    <string name="log_paused">⏸ إيقاف مؤقت</string>
+    <string name="log_resumed">▶ متابعة</string>
+    <string name="log_retry">إعادة المحاولة رقم</string>
+    <string name="log_failed">فشل الأمر</string>
+    <string name="log_waiting">انتظار قبل الأمر التالي:</string>
+    <string name="log_finished">انتهت القائمة</string>
+    <string name="log_no_input">لم أجد مربع الكتابة — استخدم 🎯 تحديد</string>
+    <string name="log_no_send">لم أجد زر الإرسال — استخدم 🎯 تحديد</string>
+    <string name="log_sent">تم إرسال الأمر، بانتظار النتيجة…</string>
+    <string name="log_timeout">انتهت مهلة الانتظار</string>
+    <string name="log_results">نتائج جديدة</string>
+    <string name="log_download_failed">فشل التنزيل</string>
+
+    <string name="panel_title">الأوامر والإعدادات</string>
+    <string name="sec_prompts">📝 قائمة الأوامر</string>
+    <string name="prompts_help">أمر واحد في كل سطر. الأسطر التي تبدأ بـ # تُتجاهل.</string>
+    <string name="prompts_hint">قطة ترقص تحت المطر، إضاءة سينمائية\nمدينة مستقبلية عند الغروب\n…</string>
+    <string name="prompt_count">عدد الأوامر: %1$d</string>
+    <string name="btn_import">📂 استيراد</string>
+    <string name="btn_save_list">💾 حفظ</string>
+    <string name="btn_load_list">📚 قوائمي</string>
+    <string name="btn_clear">🗑 مسح</string>
+    <string name="imported">تم استيراد %1$d سطر</string>
+    <string name="clear_question">مسح كل الأوامر؟</string>
+    <string name="list_name">اسم القائمة</string>
+    <string name="list_saved">تم حفظ القائمة: %1$s</string>
+    <string name="list_load">تحميل</string>
+    <string name="list_delete">حذف</string>
+    <string name="no_lists">لا توجد قوائم محفوظة.</string>
+    <string name="lbl_prefix">نص يُضاف قبل كل أمر</string>
+    <string name="hint_prefix">مثال: cinematic, 4k</string>
+    <string name="lbl_suffix">نص يُضاف بعد كل أمر (مثلًا المقاس)</string>
+    <string name="hint_suffix">مثال: vertical 9:16</string>
+
+    <string name="sec_save">⬇️ التنزيل والملفات</string>
+    <string name="lbl_auto_download">تنزيل النتائج تلقائيًا إلى المعرض</string>
+    <string name="lbl_project">اسم المشروع (اسم المجلد داخل RafeloVibes)</string>
+    <string name="lbl_media_type">ما الذي يُنزَّل؟</string>
+    <string name="type_all">الكل</string>
+    <string name="type_video">فيديو فقط</string>
+    <string name="type_image">صور فقط</string>
+
+    <string name="sec_timing">🕐 التوقيت</string>
+    <string name="lbl_delay">تأخير عشوائي بين الأوامر (ثوانٍ: من — إلى)</string>
+    <string name="hint_min">من</string>
+    <string name="hint_max">إلى</string>
+    <string name="lbl_timeout">أقصى مدة انتظار للنتيجة (ثوانٍ)</string>
+    <string name="lbl_stable">ثبات النتيجة قبل اعتبارها جاهزة (ثوانٍ)</string>
+    <string name="lbl_retries">عدد مرات إعادة المحاولة عند الفشل</string>
+
+    <string name="sec_advanced">⚙️ متقدم</string>
+    <string name="advanced_help">اترك الحقول فارغة للاكتشاف التلقائي. الأسهل استخدام زر 🎯 تحديد في الشاشة الرئيسية.</string>
+    <string name="lbl_use_enter">الإرسال بزر Enter بدل الضغط على زر الإرسال</string>
+    <string name="lbl_input_sel">محدِّد مربع الكتابة (CSS)</string>
+    <string name="lbl_send_sel">محدِّد زر الإرسال (CSS)</string>
+    <string name="lbl_busy_sel">محدِّد مؤشر التحميل (CSS)</string>
+    <string name="lbl_min_size">أصغر حجم للصورة لاعتبارها نتيجة (بكسل)</string>
+    <string name="lbl_start_url">رابط البداية</string>
+    <string name="btn_done">✅ حفظ ورجوع</string>
+</resources>

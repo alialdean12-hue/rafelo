@@ -1,0 +1,58 @@
+package com.rafelo.vibes
+
+import android.content.Context
+import org.json.JSONObject
+
+/** All user settings, stored in SharedPreferences. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("rafelo", Context.MODE_PRIVATE)
+
+    var startUrl by str("startUrl", "https://vibes.ai/")
+    var prompts by str("prompts", "")
+    var project by str("project", "vibes")
+    var prefix by str("prefix", "")
+    var suffix by str("suffix", "")
+    var delayMin by int("delayMin", 8)
+    var delayMax by int("delayMax", 20)
+    var timeoutSec by int("timeoutSec", 300)
+    var stableSec by int("stableSec", 8)
+    var retries by int("retries", 2)
+    var mediaType by str("mediaType", "all") // all | video | image
+    var useEnter by bool("useEnter", false)
+    var autoDownload by bool("autoDownload", true)
+    var minMediaSize by int("minMediaSize", 256)
+    var inputSelector by str("inputSelector", "")
+    var sendSelector by str("sendSelector", "")
+    var busySelector by str("busySelector", "")
+    var nextIndex by int("nextIndex", 0)
+    var savedLists by str("savedLists", "{}") // JSON: name -> prompts text
+
+    /** Prompt list: one per line, blank lines and lines starting with # are skipped. */
+    fun promptList(): List<String> =
+        prompts.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+
+    fun jsConfig(): String = JSONObject()
+        .put("inputSelector", inputSelector)
+        .put("sendSelector", sendSelector)
+        .put("busySelector", busySelector)
+        .put("minMediaSize", minMediaSize)
+        .toString()
+
+    private fun str(key: String, def: String) = object : kotlin.properties.ReadWriteProperty<Any, String> {
+        override fun getValue(thisRef: Any, property: kotlin.reflect.KProperty<*>) = sp.getString(key, def) ?: def
+        override fun setValue(thisRef: Any, property: kotlin.reflect.KProperty<*>, value: String) =
+            sp.edit().putString(key, value).apply()
+    }
+
+    private fun int(key: String, def: Int) = object : kotlin.properties.ReadWriteProperty<Any, Int> {
+        override fun getValue(thisRef: Any, property: kotlin.reflect.KProperty<*>) = sp.getInt(key, def)
+        override fun setValue(thisRef: Any, property: kotlin.reflect.KProperty<*>, value: Int) =
+            sp.edit().putInt(key, value).apply()
+    }
+
+    private fun bool(key: String, def: Boolean) = object : kotlin.properties.ReadWriteProperty<Any, Boolean> {
+        override fun getValue(thisRef: Any, property: kotlin.reflect.KProperty<*>) = sp.getBoolean(key, def)
+        override fun setValue(thisRef: Any, property: kotlin.reflect.KProperty<*>, value: Boolean) =
+            sp.edit().putBoolean(key, value).apply()
+    }
+}

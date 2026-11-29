@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView style="@style/Section" android:layout_marginTop="0dp" android:text="@string/sec_prompts" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/prompts_help" android:textSize="12sp" />
+        <EditText
+            android:id="@+id/prompts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:hint="@string/prompts_hint"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="8"
+            android:maxLines="18"
+            android:scrollbars="vertical" />
+        <TextView android:id="@+id/count" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/btnImport" style="@style/BarButton" android:text="@string/btn_import" />
+            <Button android:id="@+id/btnSaveList" style="@style/BarButton" android:text="@string/btn_save_list" />
+            <Button android:id="@+id/btnLoadList" style="@style/BarButton" android:text="@string/btn_load_list" />
+            <Button android:id="@+id/btnClear" style="@style/BarButton" android:text="@string/btn_clear" />
+        </LinearLayout>
+
+        <TextView style="@style/Label" android:text="@string/lbl_prefix" />
+        <EditText android:id="@+id/prefix" style="@style/Field" android:hint="@string/hint_prefix" />
+        <TextView style="@style/Label" android:text="@string/lbl_suffix" />
+        <EditText android:id="@+id/suffix" style="@style/Field" android:hint="@string/hint_suffix" />
+
+        <TextView style="@style/Section" android:text="@string/sec_save" />
+        <CheckBox android:id="@+id/autoDownload" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lbl_auto_download" />
+        <TextView style="@style/Label" android:text="@string/lbl_project" />
+        <EditText android:id="@+id/project" style="@style/Field" />
+        <TextView style="@style/Label" android:text="@string/lbl_media_type" />
+        <RadioGroup android:id="@+id/mediaType" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/typeAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/type_all" />
+            <RadioButton android:id="@+id/typeVideo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/type_video" />
+            <RadioButton android:id="@+id/typeImage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/type_image" />
+        </RadioGroup>
+
+        <TextView style="@style/Section" android:text="@string/sec_timing" />
+        <TextView style="@style/Label" android:text="@string/lbl_delay" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <EditText android:id="@+id/delayMin" style="@style/NumField" android:layout_width="0dp" android:layout_weight="1" android:hint="@string/hint_min" />
+            <EditText android:id="@+id/delayMax" style="@style/NumField" android:layout_width="0dp" android:layout_weight="1" android:hint="@string/hint_max" />
+        </LinearLayout>
+        <TextView style="@style/Label" android:text="@string/lbl_timeout" />
+        <EditText android:id="@+id/timeout" style="@style/NumField" />
+        <TextView style="@style/Label" android:text="@string/lbl_stable" />
+        <EditText android:id="@+id/stable" style="@style/NumField" />
+        <TextView style="@style/Label" android:text="@string/lbl_retries" />
+        <EditText android:id="@+id/retries" style="@style/NumField" />
+
+        <TextView style="@style/Section" android:text="@string/sec_advanced" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/advanced_help" android:textSize="12sp" />
+        <CheckBox android:id="@+id/useEnter" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lbl_use_enter" />
+        <TextView style="@style/Label" android:text="@string/lbl_input_sel" />
+        <EditText android:id="@+id/inputSel" style="@style/Field" android:textDirection="ltr" />
+        <TextView style="@style/Label" android:text="@string/lbl_send_sel" />
+        <EditText android:id="@+id/sendSel" style="@style/Field" android:textDirection="ltr" />
+        <TextView style="@style/Label" android:text="@string/lbl_busy_sel" />
+        <EditText android:id="@+id/busySel" style="@style/Field" android:textDirection="ltr" />
+        <TextView style="@style/Label" android:text="@string/lbl_min_size" />
+        <EditText android:id="@+id/minSize" style="@style/NumField" />
+        <TextView style="@style/Label" android:text="@string/lbl_start_url" />
+        <EditText android:id="@+id/startUrl" style="@style/Field" android:inputType="textUri" android:textDirection="ltr" />
+
+        <Button
+            android:id="@+id/btnDone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/btn_done" />
+    </LinearLayout>
+</ScrollView>

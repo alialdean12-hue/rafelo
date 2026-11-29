@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:background="@color/bar_bg"
+    android:orientation="vertical">
+
+    <WebView
+        android:id="@+id/web"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <ProgressBar
+        android:id="@+id/progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:progressTint="@color/accent" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/bar_text"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <Button android:id="@+id/btnRun" style="@style/BarButton" android:layout_weight="1.4" android:text="@string/btn_start" />
+        <Button android:id="@+id/btnStop" style="@style/BarButton" android:text="@string/btn_stop" />
+        <Button android:id="@+id/btnPanel" style="@style/BarButton" android:layout_weight="1.4" android:text="@string/btn_panel" />
+        <Button android:id="@+id/btnPick" style="@style/BarButton" android:text="@string/btn_pick" />
+        <Button android:id="@+id/btnLog" style="@style/BarButton" android:text="@string/btn_log" />
+        <Button android:id="@+id/btnHome" style="@style/BarButton" android:layout_weight="0.7" android:text="@string/btn_home" />
+    </LinearLayout>
+</LinearLayout>

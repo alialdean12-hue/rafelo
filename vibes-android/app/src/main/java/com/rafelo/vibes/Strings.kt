@@ -1,0 +1,22 @@
+package com.rafelo.vibes
+
+import android.content.Context
+
+/** Log messages used outside of Activities, loaded once from resources (Arabic / English). */
+object Strings {
+    lateinit var noPrompts: String; lateinit var stopped: String; lateinit var paused: String
+    lateinit var resumed: String; lateinit var retry: String; lateinit var failed: String
+    lateinit var waiting: String; lateinit var finished: String; lateinit var noInput: String
+    lateinit var noSend: String; lateinit var sent: String; lateinit var timeout: String
+    lateinit var results: String; lateinit var downloadFailed: String
+
+    fun init(c: Context) {
+        noPrompts = c.getString(R.string.log_no_prompts); stopped = c.getString(R.string.log_stopped)
+        paused = c.getString(R.string.log_paused); resumed = c.getString(R.string.log_resumed)
+        retry = c.getString(R.string.log_retry); failed = c.getString(R.string.log_failed)
+        waiting = c.getString(R.string.log_waiting); finished = c.getString(R.string.log_finished)
+        noInput = c.getString(R.string.log_no_input); noSend = c.getString(R.string.log_no_send)
+        sent = c.getString(R.string.log_sent); timeout = c.getString(R.string.log_timeout)
+        results = c.getString(R.string.log_results); downloadFailed = c.getString(R.string.log_download_failed)
+    }
+}

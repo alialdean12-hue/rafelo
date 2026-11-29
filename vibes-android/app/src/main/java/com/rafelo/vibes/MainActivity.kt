@@ -1,0 +1,388 @@
+package com.rafelo.vibes
+
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.os.Message
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+
+class MainActivity : AppCompatActivity(), Automation.Host {
+
+    private lateinit var prefs: Prefs
+    private lateinit var web: WebView
+    private lateinit var status: TextView
+    private lateinit var bar: ProgressBar
+    private lateinit var btnRun: Button
+    private lateinit var btnStop: Button
+    private lateinit var agentJs: String
+    private lateinit var automation: Automation
+    override lateinit var saver: MediaSaver
+
+    private val logLines = ArrayList<String>()
+    private val blobWaiters = ConcurrentHashMap<String, CompletableDeferred<Pair<String, String>>>()
+    private val blobIds = AtomicInteger()
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        fileCallback?.onReceiveValue(uris.toTypedArray())
+        fileCallback = null
+    }
+    private val openPanel = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        updateIdle()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        Strings.init(this)
+        prefs = Prefs(this)
+        agentJs = assets.open("agent.js").bufferedReader().use { it.readText() }
+
+        web = findViewById(R.id.web)
+        status = findViewById(R.id.status)
+        bar = findViewById(R.id.progress)
+        btnRun = findViewById(R.id.btnRun)
+        btnStop = findViewById(R.id.btnStop)
+
+        setupWebView(web)
+        saver = MediaSaver(this) { web.settings.userAgentString }
+        automation = Automation(lifecycleScope, prefs, this)
+
+        btnRun.setOnClickListener { onRunPressed() }
+        btnStop.setOnClickListener { automation.stop() }
+        findViewById<Button>(R.id.btnPanel).setOnClickListener {
+            openPanel.launch(Intent(this, PanelActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnPick).setOnClickListener { showPickMenu() }
+        findViewById<Button>(R.id.btnLog).setOnClickListener { showLog() }
+        findViewById<Button>(R.id.btnHome).setOnClickListener { web.loadUrl(prefs.startUrl) }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.startUrl)
+        updateIdle()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        automation.stop()
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- WebView
+
+    /** Chrome-like user agent: drops the WebView marker so Meta's login page treats us as a browser. */
+    private fun browserUserAgent(default: String): String =
+        default.replace("; wv)", ")").replace(Regex("Version/\\d+(\\.\\d+)* "), "")
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configure(w: WebView) {
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = browserUserAgent(userAgentString)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+    }
+
+    private fun setupWebView(w: WebView) {
+        configure(w)
+        w.addJavascriptInterface(Bridge(), "RafeloBridge")
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                handleExternal(request.url)
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                bar.isIndeterminate = !automation.running
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                view.evaluateJavascript(agentJs, null)
+                CookieManager.getInstance().flush()
+                if (!automation.running) updateIdle()
+            }
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                openPopup(resultMsg)
+                return true
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams,
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                val type = params.acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
+                pickFiles.launch(type)
+                return true
+            }
+        }
+        w.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            val name = URLUtil.guessFileName(url, contentDisposition, mimeType).substringBeforeLast('.')
+            lifecycleScope.launch {
+                try {
+                    val path = if (url.startsWith("blob:")) {
+                        val (data, mime) = fetchBlob(url) ?: error("blob")
+                        saver.saveDataUrl(data, name, prefs.project, mime)
+                    } else saver.saveUrl(url, name, prefs.project, w.url)
+                    log("⬇️ $path")
+                    toast(getString(R.string.saved_to, path))
+                } catch (e: Exception) {
+                    log("⚠️ ${Strings.downloadFailed}: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /** Non-web links (intent://, fb://, market://) go to the system; web links stay inside. */
+    private fun handleExternal(uri: Uri): Boolean {
+        val scheme = uri.scheme ?: return false
+        if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" || scheme == "data") return false
+        try {
+            val intent = if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+            else Intent(Intent.ACTION_VIEW, uri)
+            startActivity(intent)
+        } catch (_: Exception) { }
+        return true
+    }
+
+    /** Login flows (Meta / Facebook) may open a popup window; show it in a full-screen dialog. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openPopup(resultMsg: Message) {
+        val popup = WebView(this)
+        configure(popup)
+        val dialog = Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleExternal(request.url)
+        }
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onCloseWindow(window: WebView) {
+                dialog.dismiss()
+            }
+        }
+        dialog.setContentView(popup, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        dialog.setOnDismissListener {
+            popup.destroy()
+            web.reload()
+        }
+        dialog.show()
+        (resultMsg.obj as WebView.WebViewTransport).webView = popup
+        resultMsg.sendToTarget()
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun config(): String = prefs.jsConfig()
+
+        @JavascriptInterface fun picked(kind: String, selector: String) = runOnUiThread {
+            if (selector.isEmpty()) { toast(getString(R.string.pick_cancelled)); return@runOnUiThread }
+            when (kind) {
+                "input" -> prefs.inputSelector = selector
+                "send" -> prefs.sendSelector = selector
+                "busy" -> prefs.busySelector = selector
+            }
+            log("🎯 $kind = $selector")
+            toast(getString(R.string.pick_saved))
+        }
+
+        @JavascriptInterface fun blobData(id: String, dataUrl: String, mime: String) {
+            blobWaiters.remove(id)?.complete(dataUrl to mime)
+        }
+    }
+
+    // ------------------------------------------------------------ Automation.Host
+
+    override suspend fun js(call: String): String = suspendCancellableCoroutine { c ->
+        val code = "$agentJs\n;(function(){try{return $call;}catch(e){return null;}})()"
+        web.evaluateJavascript(code) { if (c.isActive) c.resume(it ?: "null") }
+    }
+
+    override suspend fun fetchBlob(url: String): Pair<String, String>? {
+        val id = "b" + blobIds.incrementAndGet()
+        val waiter = CompletableDeferred<Pair<String, String>>()
+        blobWaiters[id] = waiter
+        js("__rafelo.fetchBlob(${org.json.JSONObject.quote(url)}, '$id')")
+        val r = withTimeoutOrNull(180_000) { waiter.await() }
+        blobWaiters.remove(id)
+        return r?.takeIf { it.first.isNotEmpty() }
+    }
+
+    override fun pageUrl(): String? = web.url
+
+    override fun log(msg: String) {
+        val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        logLines.add("$t  $msg")
+        if (logLines.size > 2000) logLines.subList(0, 500).clear()
+        status.text = msg
+    }
+
+    override fun progress(done: Int, total: Int, status: String) {
+        bar.isIndeterminate = false
+        bar.max = total
+        bar.progress = done
+    }
+
+    override fun runningChanged(running: Boolean, paused: Boolean) {
+        btnRun.text = getString(
+            when {
+                !running -> R.string.btn_start
+                paused -> R.string.btn_resume
+                else -> R.string.btn_pause
+            }
+        )
+        btnStop.isEnabled = running
+        if (running && !paused) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!running) updateIdle()
+    }
+
+    // --------------------------------------------------------------------- UI
+
+    private fun updateIdle() {
+        if (automation.running) return
+        val n = prefs.promptList().size
+        val next = prefs.nextIndex
+        bar.isIndeterminate = false
+        bar.max = maxOf(n, 1)
+        bar.progress = next.coerceAtMost(n)
+        btnStop.isEnabled = false
+        btnRun.text = getString(R.string.btn_start)
+        if (logLines.isEmpty() || status.text.isNullOrEmpty()) status.text = getString(R.string.status_ready, n)
+    }
+
+    private fun onRunPressed() {
+        if (automation.running) { automation.togglePause(); return }
+        val n = prefs.promptList().size
+        if (n == 0) {
+            toast(getString(R.string.log_no_prompts))
+            openPanel.launch(Intent(this, PanelActivity::class.java))
+            return
+        }
+        val next = prefs.nextIndex
+        if (next in 1 until n) {
+            AlertDialog.Builder(this)
+                .setMessage(getString(R.string.resume_question, next + 1, n))
+                .setPositiveButton(R.string.resume_continue) { _, _ -> automation.start(next) }
+                .setNegativeButton(R.string.resume_restart) { _, _ -> automation.start(0) }
+                .show()
+        } else automation.start(0)
+    }
+
+    private fun showPickMenu() {
+        val items = arrayOf(
+            getString(R.string.pick_input),
+            getString(R.string.pick_send),
+            getString(R.string.pick_busy),
+            getString(R.string.pick_test),
+            getString(R.string.pick_reset),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pick_title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> startPick("input")
+                    1 -> startPick("send")
+                    2 -> startPick("busy")
+                    3 -> lifecycleScope.launch {
+                        val r = Automation.jsonObj(js("__rafelo.test()"))
+                        val msg = if (r == null) getString(R.string.test_no_page) else getString(
+                            R.string.test_result,
+                            if (r.optBoolean("input")) "✅" else "❌",
+                            if (r.optBoolean("send")) "✅" else "❌",
+                            r.optInt("media"),
+                        )
+                        AlertDialog.Builder(this@MainActivity).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
+                    }
+                    4 -> {
+                        prefs.inputSelector = ""; prefs.sendSelector = ""; prefs.busySelector = ""
+                        toast(getString(R.string.pick_reset_done))
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun startPick(kind: String) {
+        val banner = getString(R.string.pick_banner)
+        lifecycleScope.launch { js("__rafelo.pick('$kind', ${org.json.JSONObject.quote(banner)})") }
+    }
+
+    private fun showLog() {
+        val text = if (logLines.isEmpty()) getString(R.string.log_empty) else logLines.takeLast(300).joinToString("\n")
+        val tv = TextView(this).apply {
+            setTextIsSelectable(true)
+            setPadding(40, 30, 40, 30)
+            textSize = 12f
+            this.text = text
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.log_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.log_share) { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, logLines.joinToString("\n"))
+                }, getString(R.string.log_share)))
+            }
+            .setNeutralButton(R.string.log_clear) { _, _ -> logLines.clear(); status.text = "" ; updateIdle() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}
