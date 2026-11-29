@@ -25,14 +25,27 @@
   function center(e) { var r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }
   function dist(a, b) { var p = center(a), o = center(b); return Math.hypot(p[0] - o[0], p[1] - o[1]); }
 
+  var HINT = /describe|prompt|imagine|idea|صِف|صف |وصف|اكتب|فكرة/i;
+  function hintOf(el) {
+    var h = (el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-placeholder') || '') + ' ' +
+      (el.getAttribute('data-placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '');
+    // Rich editors draw their placeholder as a sibling element.
+    var p = el.parentElement;
+    if (p && h.trim() === '') h += ' ' + (p.textContent || '').slice(0, 80);
+    return h;
+  }
   function findInput() {
     var el = q(cfg().inputSelector);
     if (el) return el;
     var c = Array.prototype.slice.call(document.querySelectorAll(
       'textarea, [contenteditable="true"], [contenteditable=""], [role="textbox"], input[type="text"], input:not([type])'
-    )).filter(visible);
-    c.sort(function (a, b) { return area(b) - area(a); });
-    return c[0] || null;
+    )).filter(visible).filter(function (e) { return e.type !== 'search' && e.type !== 'hidden'; });
+    // Editors nested in another editable element: keep the outermost.
+    c = c.filter(function (e) { return !c.some(function (o) { return o !== e && o.contains(e); }); });
+    var hinted = c.filter(function (e) { return HINT.test(hintOf(e)); });
+    var pool = hinted.length ? hinted : c;
+    pool.sort(function (a, b) { return area(b) - area(a); });
+    return pool[0] || null;
   }
 
   var SEND_WORDS = /send|submit|generate|create|imagine|make|go\b|إرسال|ارسال|إنشاء|انشاء|توليد|أنشئ/i;
@@ -40,11 +53,34 @@
   function label(b) {
     return ((b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.textContent || '')).trim();
   }
+  function isMenuish(b) {
+    return b.getAttribute('role') === 'tab' || b.getAttribute('aria-haspopup') ||
+      b.hasAttribute('aria-expanded') || b.closest('[role="tablist"]');
+  }
+  function composerButtons(input) {
+    // Walk up from the input until a container holds a few buttons: that is the prompt box.
+    var box = input;
+    for (var i = 0; i < 7 && box && box.parentElement; i++) {
+      box = box.parentElement;
+      var bs = Array.prototype.slice.call(box.querySelectorAll('button, [role="button"]')).filter(visible);
+      if (bs.length >= 2) return bs;
+    }
+    return [];
+  }
   function findSend(input) {
     var el = q(cfg().sendSelector);
     if (el) return el;
+    if (input) {
+      var local = composerButtons(input).filter(function (b) { return !isMenuish(b); });
+      var lab = local.filter(function (b) { return enabled(b) && (b.type === 'submit' || SEND_WORDS.test(label(b))); });
+      if (lab.length) return lab[0];
+      // The send button is usually the big icon-only button (an arrow) in the prompt box.
+      var icon = local.filter(function (b) { return (b.textContent || '').trim().length <= 1 && b.querySelector('svg, img'); });
+      icon.sort(function (a, b) { return area(b) - area(a); });
+      if (icon.length) return icon[0];
+    }
     var btns = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"]'))
-      .filter(visible).filter(enabled);
+      .filter(visible).filter(enabled).filter(function (b) { return !isMenuish(b); });
     var named = btns.filter(function (b) { return SEND_WORDS.test(label(b)); });
     if (input) {
       if (named.length) { named.sort(function (a, b) { return dist(a, input) - dist(b, input); }); return named[0]; }
@@ -57,6 +93,16 @@
     return named[0] || null;
   }
 
+  function textOf(el) { return el.isContentEditable ? (el.innerText || el.textContent || '') : (el.value || ''); }
+  function has(el, text) { return textOf(el).replace(/\s+/g, ' ').indexOf(text.slice(0, 15)) >= 0; }
+  function pasteText(el, text) {
+    try {
+      el.focus();
+      var dt = new DataTransfer();
+      dt.setData('text/plain', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    } catch (e) {}
+  }
   function setText(el, text) {
     el.focus();
     if (el.isContentEditable) {
@@ -128,7 +174,11 @@
   R.submit = function (text, useEnter) {
     var input = findInput();
     if (!input) return { ok: false, error: 'no-input' };
+    input.scrollIntoView({ block: 'center' });
+    input.click();
     setText(input, text);
+    if (!has(input, text)) pasteText(input, text);
+    if (!has(input, text)) return { ok: false, error: 'text-not-set' };
     if (useEnter) { pressEnter(input); return { ok: true, via: 'enter' }; }
     var btn = findSend(input);
     if (!btn) { pressEnter(input); return { ok: true, via: 'enter-fallback' }; }
@@ -143,6 +193,12 @@
     tap(btn);
     return { ok: true, via: 'button' };
   };
+
+  R.inputHas = function (text) {
+    var input = findInput();
+    return { has: !!input && has(input, text) };
+  };
+  R.enter = function () { var i = findInput(); if (i) pressEnter(i); return { ok: !!i }; };
 
   // Download a blob: URL by reading it in the page and handing it to the app.
   R.fetchBlob = function (url, id) {
@@ -229,6 +285,12 @@
       x.style.outline = '3px solid ' + (i ? '#FF4D8D' : '#00E5A0');
       setTimeout(function () { x.style.outline = ''; }, 2500);
     });
-    return { input: !!input, send: !!btn, media: mediaList().length, busy: busy() };
+    function desc(e) {
+      if (!e) return '-';
+      var t = e.tagName.toLowerCase();
+      var l = (e.getAttribute('aria-label') || e.getAttribute('placeholder') || hintOf(e) || e.textContent || '').trim();
+      return t + ' «' + l.slice(0, 40) + '»';
+    }
+    return { input: !!input, send: !!btn, media: mediaList().length, busy: busy(), inputDesc: desc(input), sendDesc: desc(btn) };
   };
 })();

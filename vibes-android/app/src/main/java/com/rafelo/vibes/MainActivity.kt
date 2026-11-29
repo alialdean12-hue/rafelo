@@ -528,7 +528,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
                             if (r.optBoolean("input")) "✅" else "❌",
                             if (r.optBoolean("send")) "✅" else "❌",
                             r.optInt("media"),
-                        )
+                        ) + "\n\n✏️ " + r.optString("inputDesc") + "\n📨 " + r.optString("sendDesc")
                         AlertDialog.Builder(this@MainActivity).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
                     }
                     4 -> {

@@ -134,13 +134,26 @@ class Automation(
         ensureOnSite()
         val sub = jsonObj(host.js("__rafelo.submit(${JSONObject.quote(text)}, ${prefs.useEnter})"))
         if (sub == null || !sub.optBoolean("ok")) {
-            host.log("⚠️ ${Strings.noInput} (${sub?.optString("error") ?: "no page"})")
+            val err = sub?.optString("error") ?: "no page"
+            host.log("⚠️ ${if (err == "text-not-set") Strings.textNotSet else Strings.noInput} ($err)")
             return false
         }
         if (sub.optString("via") == "button-pending") {
             delay(700)
             val send = jsonObj(host.js("__rafelo.send()"))
             if (send == null || !send.optBoolean("ok")) { host.log("⚠️ ${Strings.noSend}"); return false }
+        }
+        // The site empties its prompt box when it accepts a prompt. If the text is still there,
+        // the click did not submit: try Enter once, then report instead of waiting for nothing.
+        delay(3_000)
+        val quoted = JSONObject.quote(text)
+        if (jsonObj(host.js("__rafelo.inputHas($quoted)"))?.optBoolean("has") == true) {
+            host.js("__rafelo.enter()")
+            delay(3_000)
+            if (jsonObj(host.js("__rafelo.inputHas($quoted)"))?.optBoolean("has") == true) {
+                host.log("⚠️ ${Strings.notAccepted}")
+                return false
+            }
         }
         host.log("📨 ${Strings.sent}")
 

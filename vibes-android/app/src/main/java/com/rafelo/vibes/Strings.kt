@@ -8,7 +8,7 @@ object Strings {
     lateinit var resumed: String; lateinit var retry: String; lateinit var failed: String
     lateinit var waiting: String; lateinit var finished: String; lateinit var noInput: String
     lateinit var noSend: String; lateinit var sent: String; lateinit var timeout: String
-    lateinit var results: String; lateinit var downloadFailed: String; lateinit var offSite: String
+    lateinit var results: String; lateinit var downloadFailed: String; lateinit var offSite: String; lateinit var textNotSet: String; lateinit var notAccepted: String
 
     fun init(c: Context) {
         noPrompts = c.getString(R.string.log_no_prompts); stopped = c.getString(R.string.log_stopped)
@@ -19,5 +19,6 @@ object Strings {
         sent = c.getString(R.string.log_sent); timeout = c.getString(R.string.log_timeout)
         results = c.getString(R.string.log_results); downloadFailed = c.getString(R.string.log_download_failed)
         offSite = c.getString(R.string.log_offsite)
+        textNotSet = c.getString(R.string.log_text_not_set); notAccepted = c.getString(R.string.log_not_accepted)
     }
 }
