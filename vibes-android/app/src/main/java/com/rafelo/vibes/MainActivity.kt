@@ -185,9 +185,13 @@ class MainActivity : AppCompatActivity(), Automation.Host {
         web.pivotY = 0f
         web.scaleX = sc
         web.scaleY = sc
-        if (lp.width != nw || lp.height != nh) {
+        // Anchor to the physical left edge. With the Arabic (right-to-left) interface the default
+        // "start" gravity is the right edge, which pushed the wide page off screen (blank page).
+        val gravity = android.view.Gravity.LEFT or android.view.Gravity.TOP
+        if (lp.width != nw || lp.height != nh || lp.gravity != gravity) {
             lp.width = nw
             lp.height = nh
+            lp.gravity = gravity
             web.layoutParams = lp
         }
     }
