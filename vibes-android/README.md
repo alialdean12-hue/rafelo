@@ -40,5 +40,5 @@
 | الواجهة | عربية، وإنجليزية إن كانت لغة الهاتف إنجليزية |
 
 ## البناء
-يُبنى ملف APK تلقائيًا عبر GitHub Actions (`.github/workflows/vibes-android.yml`) عند كل تعديل في هذا المجلد.
+يُبنى ملف APK عبر GitHub Actions (`.github/workflows/vibes-android.yml`) عند الطلب فقط: Actions ← Build Rafelo Vibes ← Run workflow.
 للبناء محليًا: `./gradlew assembleDebug` (يحتاج JDK 17 وAndroid SDK 35).

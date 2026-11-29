@@ -1,10 +1,8 @@
 name: Build Rafelo Vibes (Android)
 
+# Built only on request (Actions tab → Run workflow), so a release is made
+# once a batch of changes is finished, not after every commit.
 on:
-  push:
-    paths:
-      - "vibes-android/**"
-      - ".github/workflows/vibes-android.yml"
   workflow_dispatch:
 
 permissions:
