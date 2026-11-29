@@ -35,7 +35,7 @@ object StoryWriter {
     // ------------------------------------------------------------------ AI (Gemini)
 
     /** Writes the story with Google Gemini. Needs the user's own free API key. */
-    private fun instruction(req: StoryRequest): String = """
+    private fun buildInstruction(req: StoryRequest): String = """
 You are a film director writing a short story for an AI video generator (Meta Vibes) that makes ~5–10 second clips.
 The user writes in Arabic or English. Write a complete story with a clear beginning, problem, climax and ending,
 split into exactly ${req.scenes} scenes. Each scene becomes ONE short video clip.
@@ -63,7 +63,7 @@ Reply with JSON only, in this shape:
     suspend fun withFree(req: StoryRequest): Story = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("model", "openai")
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", instruction(req))))
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", buildInstruction(req))))
             .put("response_format", JSONObject().put("type", "json_object"))
         val conn = (URL("https://text.pollinations.ai/openai").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -88,7 +88,7 @@ Reply with JSON only, in this shape:
 
     /** Writes the story with Google Gemini. Needs the user's own free API key. */
     suspend fun withGemini(req: StoryRequest, apiKey: String, model: String): Story = withContext(Dispatchers.IO) {
-        val instruction = instruction(req)
+        val instruction = buildInstruction(req)
 
         // Try the fast settings first; fall back if a model name or option is not accepted.
         val models = listOf(model.ifBlank { "gemini-flash-latest" }, "gemini-2.5-flash", "gemini-flash-latest").distinct()
