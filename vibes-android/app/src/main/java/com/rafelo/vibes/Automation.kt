@@ -27,6 +27,8 @@ class Automation(
         fun pageUrl(): String?
         /** Last frame of the last saved video (or of [pageVideoUrl] read in the page), as a data URL. */
         suspend fun lastFrame(pageVideoUrl: String?): String?
+        /** Picture for an ingredient kind (character / style / scene) as a data URL, or null. */
+        fun ingredient(kind: String): String?
         /** True only when the browser is on vibes.ai — we never type anywhere else. */
         fun onSite(): Boolean
         fun offSite()
@@ -107,6 +109,7 @@ class Automation(
             host.log("▶ [${i + 1}/$total] $text")
 
             if (prefs.chainScenes && i > from && lastVideoUrl != null) linkPreviousScene()
+            addIngredients()
 
             var success = false
             for (attempt in 0..prefs.retries) {
@@ -202,6 +205,31 @@ class Automation(
         return save(known, index, text)
     }
 
+    /** Waits for a page task started with setStartFrame / addIngredient. Returns null on success. */
+    private suspend fun waitPageTask(): String? {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < 70_000) {
+            delay(1_000)
+            val st = jsonObj(host.js("__rafelo.sfState()"))?.optString("state").orEmpty()
+            if (st == "done") return null
+            if (st.startsWith("error")) return st
+        }
+        return "timeout"
+    }
+
+    /** Attaches the character / style / scene pictures through the ingredients menu. */
+    private suspend fun addIngredients() {
+        for (kind in Ingredients.kinds) {
+            val data = host.ingredient(kind) ?: continue
+            ensureOnSite()
+            host.log("🧩 ${Strings.ingredientAdding} $kind")
+            host.js("__rafelo.addIngredient('$kind', ${JSONObject.quote(data)})")
+            val err = waitPageTask()
+            if (err == null) host.log("🧩 ✅ $kind") else host.log("⚠️ ${Strings.ingredientFailed} $kind: $err")
+            delay(800)
+        }
+    }
+
     /** Puts the previous clip's last frame as this clip's start frame. Failure is logged, not fatal. */
     private suspend fun linkPreviousScene() {
         ensureOnSite()
@@ -209,14 +237,8 @@ class Automation(
         val frame = host.lastFrame(lastVideoUrl)
         if (frame.isNullOrEmpty()) { host.log("⚠️ ${Strings.linkFailed}: no frame"); return }
         host.js("__rafelo.setStartFrame(${JSONObject.quote(frame)})")
-        val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < 70_000) {
-            delay(1_000)
-            val st = jsonObj(host.js("__rafelo.sfState()"))?.optString("state").orEmpty()
-            if (st == "done") { host.log("🔗 ${Strings.linked}"); delay(1_000); return }
-            if (st.startsWith("error")) { host.log("⚠️ ${Strings.linkFailed}: $st"); return }
-        }
-        host.log("⚠️ ${Strings.linkFailed}: timeout")
+        val err = waitPageTask()
+        if (err == null) { host.log("🔗 ${Strings.linked}"); delay(1_000) } else host.log("⚠️ ${Strings.linkFailed}: $err")
     }
 
     private fun wanted(type: String) = when (prefs.mediaType) {

@@ -168,4 +168,15 @@
     <string name="log_linking">ربط المشهد بالسابق: رفع آخر لقطة كبداية…</string>
     <string name="log_linked">تم وضع آخر لقطة كبداية للمشهد</string>
     <string name="log_link_failed">تعذّر ربط المشهد، سأكمل بدونه</string>
+    <string name="sec_ingredients">🧩 المكونات (صور تُرفق مع كل أمر)</string>
+    <string name="ing_help">اختر صورة من هاتفك، وسيرفعها التطبيق عبر زر «المكونات» في الموقع مع كل أمر. صورة الشخصية هي أقوى طريقة لتبقى الشخصية بنفس الشكل.</string>
+    <string name="ing_character">🧑 صورة الشخصية</string>
+    <string name="ing_style">🎨 صورة النمط (الأسلوب)</string>
+    <string name="ing_scene">🌄 صورة المشهد (المكان)</string>
+    <string name="ing_pick">📷 اختيار صورة</string>
+    <string name="ing_clear">🗑 إزالة</string>
+    <string name="ing_saved">✅ تم حفظ الصورة</string>
+    <string name="story_btn_ingredients">🧩 صور الشخصية والنمط والمكان (المكونات)</string>
+    <string name="log_ingredient_adding">إرفاق صورة المكون:</string>
+    <string name="log_ingredient_failed">تعذّر إرفاق المكون</string>
 </resources>

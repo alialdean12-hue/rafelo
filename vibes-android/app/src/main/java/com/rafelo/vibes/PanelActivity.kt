@@ -33,6 +33,31 @@ class PanelActivity : AppCompatActivity() {
         }
     }
 
+    private var pickingKind = "character"
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        if (Ingredients.save(this, pickingKind, uri)) toast(getString(R.string.ing_saved)) else toast("⚠️")
+        refreshIngredients()
+    }
+
+    private val ingredientRows = mapOf(
+        "character" to Triple(R.id.ingCharImg, R.id.ingCharPick, R.id.ingCharClear),
+        "style" to Triple(R.id.ingStyleImg, R.id.ingStylePick, R.id.ingStyleClear),
+        "scene" to Triple(R.id.ingSceneImg, R.id.ingScenePick, R.id.ingSceneClear),
+    )
+
+    private fun refreshIngredients() {
+        for ((kind, ids) in ingredientRows) {
+            val img = findViewById<android.widget.ImageView>(ids.first)
+            val f = Ingredients.file(this, kind)
+            if (f.exists()) {
+                img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.absolutePath))
+                img.visibility = android.view.View.VISIBLE
+            } else img.visibility = android.view.View.GONE
+            findViewById<Button>(ids.third).isEnabled = f.exists()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_panel)
@@ -80,6 +105,15 @@ class PanelActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnSaveList).setOnClickListener { saveListDialog() }
         findViewById<Button>(R.id.btnLoadList).setOnClickListener { loadListDialog() }
         findViewById<Button>(R.id.btnDone).setOnClickListener { finish() }
+        for ((kind, ids) in ingredientRows) {
+            findViewById<Button>(ids.second).setOnClickListener { pickingKind = kind; pickImage.launch("image/*") }
+            findViewById<Button>(ids.third).setOnClickListener { Ingredients.clear(this, kind); refreshIngredients() }
+        }
+        refreshIngredients()
+        if (intent.getBooleanExtra("scrollToIngredients", false)) {
+            val sv = findViewById<android.widget.ScrollView>(R.id.panelScroll)
+            sv.postDelayed({ sv.smoothScrollTo(0, findViewById<android.view.View>(R.id.ingSection).top) }, 200)
+        }
     }
 
     override fun onPause() {

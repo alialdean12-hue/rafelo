@@ -10,6 +10,7 @@ object Strings {
     lateinit var noSend: String; lateinit var sent: String; lateinit var timeout: String
     lateinit var results: String; lateinit var downloadFailed: String; lateinit var offSite: String; lateinit var textNotSet: String; lateinit var notAccepted: String
     lateinit var linking: String; lateinit var linked: String; lateinit var linkFailed: String
+    lateinit var ingredientAdding: String; lateinit var ingredientFailed: String
 
     fun init(c: Context) {
         noPrompts = c.getString(R.string.log_no_prompts); stopped = c.getString(R.string.log_stopped)
@@ -22,5 +23,6 @@ object Strings {
         offSite = c.getString(R.string.log_offsite)
         textNotSet = c.getString(R.string.log_text_not_set); notAccepted = c.getString(R.string.log_not_accepted)
         linking = c.getString(R.string.log_linking); linked = c.getString(R.string.log_linked); linkFailed = c.getString(R.string.log_link_failed)
+        ingredientAdding = c.getString(R.string.log_ingredient_adding); ingredientFailed = c.getString(R.string.log_ingredient_failed)
     }
 }

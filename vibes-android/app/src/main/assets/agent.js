@@ -402,55 +402,87 @@
   var RE_UPLOAD = /upload|تحميل|رفع/i;
   var RE_ADD_TO_VIDEO = /add to video|إضافة إلى الفيديو/i;
 
+  var RE_INGREDIENTS = /المكونات|ingredients/i;
+  var RE_KIND = {
+    character: /الشخصية|character/i,
+    style: /النمط|style/i,
+    scene: /المشهد|scene/i,
+  };
+  var RE_ADD_TO_PROMPT = /add to prompt|إضافة إلى الأمر/i;
+
+  // In an open upload window: press upload, hand over the file, wait, then press the confirm button.
+  async function uploadInDialog(file, confirmRe) {
+    hookFilePicker();
+    R._pendingFile = file;
+    var dlg = await waitFor(topDialog, 5000);
+    if (!dlg) throw 'window did not open';
+    var up = await waitFor(function () { return byText(RE_UPLOAD, dlg); }, 4000);
+    if (!up) throw 'no upload button';
+    tap(up);
+    await sleep(1500);
+    if (R._pendingFile) {
+      // The site did not call input.click(): put the file into its file field directly.
+      var inputs = document.querySelectorAll('input[type="file"]');
+      var inp = inputs[inputs.length - 1];
+      if (!inp) throw 'no file field';
+      var f = R._pendingFile; R._pendingFile = null;
+      giveFile(inp, f);
+    }
+    // Wait for the confirm button to become active (upload finished); select the image if needed.
+    var t0 = Date.now(), clickedThumb = false;
+    while (Date.now() - t0 < 45000) {
+      var d = topDialog();
+      if (!d) return; // the window closed by itself: added
+      var btn = byText(confirmRe, d);
+      if (btn && enabled(btn)) { tap(btn); await sleep(1200); break; }
+      if (!clickedThumb && Date.now() - t0 > 6000) {
+        var imgs = Array.prototype.filter.call(d.querySelectorAll('img'), visible);
+        if (imgs.length) { tap(imgs[0]); clickedThumb = true; }
+      }
+      await sleep(500);
+    }
+    if (topDialog()) throw 'window still open';
+  }
+
+  function runTask(fn) {
+    R._sf = 'working';
+    fn().then(function () { R._sf = 'done'; }, function (e) { R._pendingFile = null; R._sf = 'error: ' + e; });
+    return { ok: true };
+  }
+
   // Opens "Add start frame", uploads the image and confirms. Progress is read with sfState().
   R.setStartFrame = function (dataUrl) {
-    R._sf = 'working';
-    (async function () {
-      try {
-        hookFilePicker();
-        R._pendingFile = dataUrlToFile(dataUrl, 'rafelo-start-frame.jpg');
-        var add = byText(RE_ADD_START);
-        if (!add) {
-          var tog = byText(RE_TOGGLE);
-          if (tog) { tap(tog); await sleep(800); }
-          add = await waitFor(function () { return byText(RE_ADD_START); }, 4000);
-        }
-        if (!add) throw 'no "Add start frame" button';
-        tap(add);
-        var dlg = await waitFor(topDialog, 5000);
-        if (!dlg) throw 'start-frame window did not open';
-        var up = await waitFor(function () { return byText(RE_UPLOAD, dlg); }, 4000);
-        if (!up) throw 'no upload button';
-        tap(up);
-        await sleep(1500);
-        if (R._pendingFile) {
-          // The site did not call input.click(): put the file into its file field directly.
-          var inputs = document.querySelectorAll('input[type="file"]');
-          var inp = inputs[inputs.length - 1];
-          if (!inp) throw 'no file field';
-          var f = R._pendingFile; R._pendingFile = null;
-          giveFile(inp, f);
-        }
-        // Wait for "Add to video" to become active (the upload finished); select the image if needed.
-        var t0 = Date.now(), clickedThumb = false;
-        while (Date.now() - t0 < 45000) {
-          var d = topDialog();
-          if (!d) break; // the window closed by itself: frame added
-          var btn = byText(RE_ADD_TO_VIDEO, d);
-          if (btn && enabled(btn)) { tap(btn); await sleep(1200); break; }
-          if (!clickedThumb && Date.now() - t0 > 6000) {
-            var imgs = Array.prototype.filter.call(d.querySelectorAll('img'), visible);
-            if (imgs.length) { tap(imgs[0]); clickedThumb = true; }
-          }
-          await sleep(500);
-        }
-        R._sf = topDialog() ? 'error: window still open' : 'done';
-      } catch (e) {
-        R._pendingFile = null;
-        R._sf = 'error: ' + e;
+    return runTask(async function () {
+      var add = byText(RE_ADD_START);
+      if (!add) {
+        var tog = byText(RE_TOGGLE);
+        if (tog) { tap(tog); await sleep(800); }
+        add = await waitFor(function () { return byText(RE_ADD_START); }, 4000);
       }
-    })();
-    return { ok: true };
+      if (!add) throw 'no "Add start frame" button';
+      tap(add);
+      await uploadInDialog(dataUrlToFile(dataUrl, 'rafelo-start-frame.jpg'), RE_ADD_TO_VIDEO);
+    });
+  };
+
+  // Adds an ingredient picture: kind = character | style | scene.
+  R.addIngredient = function (kind, dataUrl) {
+    return runTask(async function () {
+      var open = byText(RE_INGREDIENTS);
+      if (!open) throw 'no ingredients button';
+      tap(open);
+      var item = await waitFor(function () {
+        var els = document.querySelectorAll('[role="menuitem"], [role="option"], button, [role="button"], li');
+        for (var i = 0; i < els.length; i++) {
+          var e = els[i];
+          if (visible(e) && RE_KIND[kind].test(label(e)) && label(e).length < 30 && !RE_INGREDIENTS.test(label(e))) return e;
+        }
+        return null;
+      }, 4000);
+      if (!item) throw 'no "' + kind + '" item in ingredients menu';
+      tap(item);
+      await uploadInDialog(dataUrlToFile(dataUrl, 'rafelo-' + kind + '.jpg'), RE_ADD_TO_PROMPT);
+    });
   };
   R.sfState = function () { return { state: R._sf || '' }; };
 

@@ -75,6 +75,9 @@ class StoryActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnAi).setOnClickListener { write(useAi = true) }
         findViewById<Button>(R.id.btnTemplate).setOnClickListener { write(useAi = false) }
         findViewById<Button>(R.id.btnSend).setOnClickListener { sendToQueue() }
+        findViewById<Button>(R.id.btnIngredients).setOnClickListener {
+            startActivity(Intent(this, PanelActivity::class.java).putExtra("scrollToIngredients", true))
+        }
     }
 
     override fun onPause() {

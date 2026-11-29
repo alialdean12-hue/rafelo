@@ -58,6 +58,9 @@
             android:layout_marginTop="24dp" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/brand" android:visibility="gone" />
         <LinearLayout android:id="@+id/sceneBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
 
+        <Button android:id="@+id/btnIngredients" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="@string/story_btn_ingredients" />
         <CheckBox android:id="@+id/storyChain" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:checked="true" android:text="@string/lbl_chain" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/chain_help" android:textSize="12sp" />

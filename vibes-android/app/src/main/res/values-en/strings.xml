@@ -158,4 +158,15 @@
     <string name="log_linking">Linking to previous scene: uploading its last frame as start…</string>
     <string name="log_linked">Last frame set as this scene’s start</string>
     <string name="log_link_failed">Could not link the scene, continuing without it</string>
+    <string name="sec_ingredients">🧩 Ingredients (pictures attached to every prompt)</string>
+    <string name="ing_help">Pick a picture from your phone; the app uploads it through the site’s “Ingredients” button with every prompt. A character picture is the strongest way to keep the character looking the same.</string>
+    <string name="ing_character">🧑 Character picture</string>
+    <string name="ing_style">🎨 Style picture</string>
+    <string name="ing_scene">🌄 Scene (place) picture</string>
+    <string name="ing_pick">📷 Pick picture</string>
+    <string name="ing_clear">🗑 Remove</string>
+    <string name="ing_saved">✅ Picture saved</string>
+    <string name="story_btn_ingredients">🧩 Character, style and place pictures (Ingredients)</string>
+    <string name="log_ingredient_adding">Attaching ingredient picture:</string>
+    <string name="log_ingredient_failed">Could not attach ingredient</string>
 </resources>

@@ -403,6 +403,8 @@ class MainActivity : AppCompatActivity(), Automation.Host {
 
     override fun pageUrl(): String? = web.url
 
+    override fun ingredient(kind: String): String? = Ingredients.dataUrl(this, kind)
+
     override suspend fun lastFrame(pageVideoUrl: String?): String? {
         saver.lastVideoUri?.let { uri -> FrameGrabber.lastFrame(this, uri)?.let { return it } }
         val url = pageVideoUrl ?: return null
