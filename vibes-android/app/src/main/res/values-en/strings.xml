@@ -151,4 +151,6 @@
     <string name="lbl_aspect">Video format (written at the start of the prompt, as the site expects)</string>
     <string name="aspect_none">None</string>
     <string name="story_gemini_fallback">The Gemini key did not work, so the free writer was used. Reason: %1$s</string>
+    <string name="bible_label">🔒 Fixed look (added to every scene as is)</string>
+    <string name="bible_help">The style and every character in detail. The same text is pasted into every scene so characters stay identical. You can edit it.</string>
 </resources>

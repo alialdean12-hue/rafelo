@@ -28,6 +28,7 @@ class StoryActivity : AppCompatActivity() {
     private lateinit var busy: ProgressBar
     private var story: Story? = null
     private val promptFields = ArrayList<EditText>()
+    private var bibleField: EditText? = null
 
     /** Arabic label shown to the user -> English phrase sent to the generator. */
     private val styles = listOf(
@@ -154,6 +155,20 @@ class StoryActivity : AppCompatActivity() {
         titleView.visibility = View.VISIBLE
         sceneBox.removeAllViews()
         promptFields.clear()
+        sceneBox.addView(TextView(this).apply {
+            text = getString(R.string.bible_label)
+            textSize = 15f
+            setPadding(0, 20, 0, 4)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        sceneBox.addView(TextView(this).apply { text = getString(R.string.bible_help); textSize = 12f })
+        bibleField = EditText(this).apply {
+            setText(s.bible)
+            textSize = 13f
+            textDirection = View.TEXT_DIRECTION_LTR
+            minLines = 3
+        }
+        sceneBox.addView(bibleField)
         s.scenes.forEachIndexed { i, scene ->
             val head = TextView(this).apply {
                 text = getString(R.string.scene_head, i + 1, scene.summary.removePrefix("${i + 1}. "))
@@ -179,7 +194,10 @@ class StoryActivity : AppCompatActivity() {
 
     private fun sendToQueue() {
         val s = story ?: return
-        val prompts = promptFields.map { it.text.toString().replace("\n", " ").trim() }.filter { it.isNotEmpty() }
+        val bible = bibleField?.text?.toString()?.replace("\n", " ")?.trim().orEmpty()
+        val prompts = promptFields.map { it.text.toString().replace("\n", " ").trim() }
+            .filter { it.isNotEmpty() }
+            .map { if (bible.isEmpty()) it else "$it $bible" }
         if (prompts.isEmpty()) return
         val doApply = {
             prefs.prompts = prompts.joinToString("\n")

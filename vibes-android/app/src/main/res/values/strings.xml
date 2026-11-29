@@ -161,4 +161,6 @@
     <string name="lbl_aspect">مقاس الفيديو (يُكتب في بداية الأمر كما يفهمه الموقع)</string>
     <string name="aspect_none">بدون</string>
     <string name="story_gemini_fallback">مفتاح Gemini لم يعمل، فاستخدمتُ الكاتب المجاني. السبب: %1$s</string>
+    <string name="bible_label">🔒 الشكل الثابت (يُضاف كما هو لكل مشهد)</string>
+    <string name="bible_help">وصف الأسلوب وكل شخصية بالتفصيل. يُلصق نفس النص في كل مشهد حتى تبقى الشخصيات متطابقة. يمكنك تعديله.</string>
 </resources>

@@ -22,7 +22,11 @@ data class StoryRequest(
 /** One scene: an Arabic summary for the user and the prompt sent to Vibes. */
 data class Scene(val summary: String, val prompt: String)
 
-data class Story(val title: String, val scenes: List<Scene>)
+/**
+ * [bible] is the fixed look (art style + every character's exact appearance). The app adds it,
+ * word for word, to every scene prompt so characters stay the same from clip to clip.
+ */
+data class Story(val title: String, val scenes: List<Scene>, val bible: String = "")
 
 object StoryWriter {
 
@@ -47,16 +51,24 @@ Mood: ${req.mood}
 Visual style: ${req.style}
 Format: ${aspectWords(req.aspect)}
 
-Rules for every scene "prompt":
-- English, 40–80 words, fully self-contained (the generator has no memory between clips).
-- Repeat the exact same physical description of every character who appears (age, hair, clothes, colours)
-  so they look identical in every clip. Repeat the visual style and format words.
-- Describe one simple action, the camera shot (e.g. close-up, wide shot, slow dolly-in) and the lighting.
+First design a fixed look, then the scenes.
+
+"style": one English line with the visual style and format words (it will be repeated in every clip).
+"characters": every recurring character, "name" written in Latin letters only (e.g. Lulu, Sami),
+  with a precise English "look" of 20–40 words
+  (species/age, face, hair or fur colour, eye colour, exact clothes and colours, one distinctive item).
+  These exact words are pasted into every clip, so be concrete; never use vague words like "cute outfit".
+
+Rules for every scene "action":
+- English, 25–55 words: the one simple action that happens, where, the camera shot
+  (e.g. close-up, wide shot, slow dolly-in) and the lighting.
+- Refer to characters by NAME only — do not describe their looks again (the look is added automatically).
 - No on-screen text, no subtitles, no logos, no real famous people.
 Rules for "summary": one short Arabic sentence telling the user what happens in that scene.
 
 Reply with JSON only, in this shape:
-{"title": "Arabic title", "scenes": [{"summary": "...", "prompt": "..."}]}
+{"title": "Arabic title", "style": "...", "characters": [{"name": "...", "look": "..."}],
+ "scenes": [{"summary": "...", "action": "..."}]}
 """.trimIndent()
 
     /** Free AI writer, no key needed (text.pollinations.ai, OpenAI-compatible). */
@@ -150,10 +162,26 @@ Reply with JSON only, in this shape:
         val arr = o.getJSONArray("scenes")
         val scenes = (0 until arr.length()).map {
             val s = arr.getJSONObject(it)
-            Scene(s.optString("summary"), s.getString("prompt").replace("\n", " ").trim())
+            val text = s.optString("action").ifBlank { s.optString("prompt") }
+            Scene(s.optString("summary"), text.replace("\n", " ").trim())
         }.filter { it.prompt.isNotEmpty() }
         require(scenes.isNotEmpty()) { "empty story" }
-        return Story(o.optString("title").ifBlank { "قصتي" }, scenes)
+        val chars = o.optJSONArray("characters")
+        val list = if (chars == null) emptyList() else (0 until chars.length()).map {
+            val c = chars.getJSONObject(it)
+            "${c.optString("name")}: ${c.optString("look")}".trim()
+        }.filter { it.length > 2 }
+        return Story(o.optString("title").ifBlank { "قصتي" }, scenes, bible(o.optString("style"), list))
+    }
+
+    /** The fixed text appended to every scene. */
+    fun bible(style: String, characters: List<String>): String = buildString {
+        if (style.isNotBlank()) append(style.trim().trimEnd('.')).append(". ")
+        if (characters.isNotEmpty()) {
+            append("Characters (must look exactly the same in every scene): ")
+            append(characters.joinToString("; ")).append(". ")
+        }
+        append("Keep the same faces, hair, clothes, colours and art style as described. No text, no subtitles.")
     }
 
     // -------------------------------------------------------- Offline (no key needed)
@@ -184,15 +212,13 @@ Reply with JSON only, in this shape:
         val setting = req.setting.trim().ifEmpty { "a place that fits the story" }
         val scenes = picked.mapIndexed { i, b ->
             val prompt = listOf(
-                "${req.style}, ${aspectWords(req.aspect)}, ${req.mood} mood.",
                 "Story: ${req.idea.trim()}.",
                 "Scene ${i + 1} of $n: ${b.en}.",
-                "Characters (keep identical in every scene): $chars.",
                 "Setting: $setting.",
-                "Cinematic lighting, smooth camera, no text, no subtitles.",
             ).joinToString(" ")
             Scene("${i + 1}. ${b.ar}", prompt)
         }
-        return Story(req.idea.trim().take(40).ifEmpty { "قصتي" }, scenes)
+        val style = "${req.style}, ${aspectWords(req.aspect)}, ${req.mood} mood, cinematic lighting"
+        return Story(req.idea.trim().take(40).ifEmpty { "قصتي" }, scenes, bible(style, listOf(chars)))
     }
 }
