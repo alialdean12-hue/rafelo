@@ -513,6 +513,7 @@ class MainActivity : AppCompatActivity(), Automation.Host {
             getString(R.string.pick_test),
             getString(R.string.pick_reset),
             getString(if (prefs.desktopMode) R.string.desktop_turn_off else R.string.desktop_turn_on),
+            getString(R.string.report_item),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.pick_title)
@@ -536,6 +537,15 @@ class MainActivity : AppCompatActivity(), Automation.Host {
                         toast(getString(R.string.pick_reset_done))
                     }
                     5 -> setDesktopMode(!prefs.desktopMode)
+                    6 -> lifecycleScope.launch {
+                        val text = Automation.jsonObj(js("__rafelo.report()"))?.optString("text")
+                        if (text.isNullOrEmpty()) { toast(getString(R.string.test_no_page)); return@launch }
+                        val recent = logLines.takeLast(40).joinToString("\n")
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Rafelo Vibes report\n$text\n\n# LOG\n$recent")
+                        }, getString(R.string.report_item)))
+                    }
                 }
             }
             .show()

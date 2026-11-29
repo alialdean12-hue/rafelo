@@ -195,8 +195,11 @@ class Automation(
         else -> true
     }
 
-    private suspend fun save(items: List<Pair<String, String>>, index: Int, text: String): Boolean {
-        host.log("✨ ${Strings.results}: ${items.size}")
+    private suspend fun save(all: List<Pair<String, String>>, index: Int, text: String): Boolean {
+        host.log("✨ ${Strings.results}: ${all.size}")
+        // vibes.ai makes several versions per prompt; keep only as many as the user wants.
+        all.drop(prefs.perPrompt).forEach { saved.add(it.first) }
+        val items = all.take(prefs.perPrompt.coerceAtLeast(1))
         if (!prefs.autoDownload) { items.forEach { saved.add(it.first) }; return true }
         var any = false
         items.forEachIndexed { n, (url, _) ->

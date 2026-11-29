@@ -54,6 +54,7 @@ class PanelActivity : AppCompatActivity() {
         text(R.id.stable).setText(prefs.stableSec.toString())
         text(R.id.retries).setText(prefs.retries.toString())
         text(R.id.minSize).setText(prefs.minMediaSize.toString())
+        text(R.id.perPrompt).setText(prefs.perPrompt.toString())
         text(R.id.startUrl).setText(prefs.startUrl)
         text(R.id.inputSel).setText(prefs.inputSelector)
         text(R.id.sendSel).setText(prefs.sendSelector)
@@ -95,6 +96,7 @@ class PanelActivity : AppCompatActivity() {
         prefs.stableSec = num(R.id.stable, 8).coerceAtLeast(2)
         prefs.retries = num(R.id.retries, 2).coerceIn(0, 10)
         prefs.minMediaSize = num(R.id.minSize, 256)
+        prefs.perPrompt = num(R.id.perPrompt, 1).coerceIn(1, 8)
         prefs.startUrl = text(R.id.startUrl).text.toString().trim().ifEmpty { "https://vibes.ai/" }
         prefs.inputSelector = text(R.id.inputSel).text.toString().trim()
         prefs.sendSelector = text(R.id.sendSel).text.toString().trim()

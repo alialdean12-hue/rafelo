@@ -277,6 +277,62 @@
     return { ok: true };
   };
 
+  // A text description of the page's prompt box, buttons and media, for the developer.
+  // Only structure: tag names, labels, button texts, media addresses (no account data, no cookies).
+  R.report = function () {
+    var out = [];
+    function attrs(e) {
+      var a = [];
+      ['role', 'aria-label', 'aria-haspopup', 'aria-expanded', 'aria-pressed', 'aria-selected', 'type', 'placeholder',
+        'aria-placeholder', 'data-placeholder', 'data-testid', 'contenteditable', 'disabled', 'aria-disabled', 'download']
+        .forEach(function (n) { if (e.hasAttribute && e.hasAttribute(n)) a.push(n + '="' + (e.getAttribute(n) || '').slice(0, 40) + '"'); });
+      return a.join(' ');
+    }
+    function line(e) {
+      var t = (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+      var r = e.getBoundingClientRect();
+      return e.tagName.toLowerCase() + ' ' + attrs(e) + (t ? ' «' + t + '»' : '') + ' @' + Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    }
+    function host(u) { try { var x = new URL(u, location.href); return x.protocol + '//' + x.host + x.pathname.slice(0, 40); } catch (e) { return String(u).slice(0, 60); } }
+    out.push('URL ' + location.host + location.pathname);
+    out.push('VIEW ' + innerWidth + 'x' + innerHeight);
+    var input = findInput();
+    out.push('\n# INPUT'); out.push(input ? line(input) : 'none');
+    if (input) {
+      out.push('\n# PROMPT BOX BUTTONS');
+      composerButtons(input).slice(0, 25).forEach(function (b) { out.push(line(b)); });
+    }
+    out.push('\n# SEND PICKED'); var s = findSend(input); out.push(s ? line(s) : 'none');
+    out.push('\n# EDITABLES');
+    document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"], input').forEach(function (e) {
+      if (visible(e)) out.push(line(e));
+    });
+    out.push('\n# VIDEOS');
+    document.querySelectorAll('video').forEach(function (v, i) {
+      if (i > 15) return;
+      var link = v.closest('a');
+      out.push('video src=' + host(v.currentSrc || v.src || (v.querySelector('source') || {}).src || '') +
+        ' poster=' + host(v.poster || '') + ' ready=' + v.readyState + ' ' + Math.round(v.getBoundingClientRect().width) + 'w' +
+        (link ? ' link=' + host(link.href) : ''));
+    });
+    out.push('\n# BIG IMAGES');
+    document.querySelectorAll('img').forEach(function (im, i) {
+      if (i > 40 || im.naturalWidth < 200) return;
+      out.push('img ' + host(im.currentSrc || im.src) + ' ' + im.naturalWidth + 'x' + im.naturalHeight);
+    });
+    out.push('\n# DOWNLOAD-LIKE BUTTONS');
+    document.querySelectorAll('button, a, [role="button"], [role="menuitem"]').forEach(function (b) {
+      if (/download|تنزيل|تحميل|save|حفظ|more|المزيد/i.test(label(b))) out.push(line(b));
+    });
+    out.push('\n# OPEN MENUS / DIALOGS');
+    document.querySelectorAll('[role="menu"], [role="dialog"], [role="listbox"]').forEach(function (m) {
+      if (!visible(m)) return;
+      out.push(line(m));
+      m.querySelectorAll('[role="menuitem"], [role="option"], button, [role="radio"], [role="switch"]').forEach(function (x, i) { if (i < 30) out.push('  ' + line(x)); });
+    });
+    return { text: out.join('\n').slice(0, 12000) };
+  };
+
   R.test = function () {
     var input = findInput();
     var btn = findSend(input);

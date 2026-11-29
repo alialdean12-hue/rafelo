@@ -156,4 +156,6 @@
     <string name="desktop_off">📱 رجعنا إلى وضع الهاتف</string>
     <string name="log_text_not_set">لم أستطع كتابة الأمر داخل المربع — استخدم 🎯 تحديد ← مربع الكتابة</string>
     <string name="log_not_accepted">الأمر ما زال في المربع، يبدو أن زر الإرسال غير صحيح — استخدم 🎯 تحديد ← زر الإرسال</string>
+    <string name="report_item">🔍 تقرير الصفحة (أرسله للمطوّر)</string>
+    <string name="lbl_per_prompt">كم فيديو أنزّل من كل أمر؟ (الموقع يصنع عدة نسخ)</string>
 </resources>

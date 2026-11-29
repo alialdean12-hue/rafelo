@@ -146,4 +146,6 @@
     <string name="desktop_off">📱 Back to phone mode</string>
     <string name="log_text_not_set">Could not type the prompt into the box — use 🎯 Pick → Prompt box</string>
     <string name="log_not_accepted">The prompt is still in the box, the send button seems wrong — use 🎯 Pick → Send button</string>
+    <string name="report_item">🔍 Page report (send to developer)</string>
+    <string name="lbl_per_prompt">How many videos to download per prompt? (the site makes several versions)</string>
 </resources>

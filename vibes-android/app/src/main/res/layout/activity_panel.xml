@@ -40,6 +40,8 @@
         <CheckBox android:id="@+id/autoDownload" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lbl_auto_download" />
         <TextView style="@style/Label" android:text="@string/lbl_project" />
         <EditText android:id="@+id/project" style="@style/Field" />
+        <TextView style="@style/Label" android:text="@string/lbl_per_prompt" />
+        <EditText android:id="@+id/perPrompt" style="@style/NumField" />
         <TextView style="@style/Label" android:text="@string/lbl_media_type" />
         <RadioGroup android:id="@+id/mediaType" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
             <RadioButton android:id="@+id/typeAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/type_all" />
