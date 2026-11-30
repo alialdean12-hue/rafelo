@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SawStory</title>
+<link rel="stylesheet" href="styles.css"></head>
+<body>
+<h1><img src="icons/48.png" alt="">SawStory</h1>
+<div class="tabs">
+  <button class="tab on" data-p="control">🎛️ التحكم</button>
+  <button class="tab" data-p="settings">⚙️ الإعدادات</button>
+  <button class="tab" data-p="log">📊 السجل</button>
+</div>
+
+<section class="page on" id="control">
+  <div id="pageStatus" class="status">…</div>
+  <button class="btn primary" id="openStudio">🎬 افتح استوديو SawStory (اكتب قصة)</button>
+  <div style="height:12px"></div>
+
+  <div class="card">
+    <h2>📝 الأوامر</h2>
+    <textarea id="prompts" dir="auto" placeholder="أمر في كل سطر، أو افصل الأوامر الطويلة بسطر فارغ.&#10;&#10;At night in a rainy old street, a tiny gray kitten walks alone...&#10;&#10;The kitten hears a bell and follows it..."></textarea>
+    <div class="hint" id="count">0 أوامر</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="importTxt">📂 رفع ملف txt</button>
+      <button class="btn" id="clearPrompts">🗑 مسح</button>
+    </div>
+    <input type="file" id="file" accept=".txt,text/plain" hidden>
+  </div>
+
+  <div class="card">
+    <div class="grid2">
+      <div><label>🔢 فيديوهات تُنزَّل من كل أمر</label>
+        <select id="perPrompt"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div><label>📁 مجلد الحفظ</label><input id="folder"></div>
+    </div>
+    <label>🕐 تأخير عشوائي بين الأوامر (ثوانٍ: من — إلى)</label>
+    <div class="row"><input id="delayMin" type="number" min="0"><input id="delayMax" type="number" min="0"></div>
+    <div class="switch"><span>🔗 فيلم متصل: كل مشهد يكمل الفيديو السابق (تمديد يدوي)</span><input type="checkbox" id="chain"></div>
+    <div class="switch"><span>⬇️ تنزيل تلقائي</span><input type="checkbox" id="autoDownload"></div>
+  </div>
+
+  <div class="card">
+    <h2>📋 قائمة الانتظار <span class="hint" id="qsum"></span></h2>
+    <ul class="queue" id="queue"></ul>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ok" id="run">▶ تشغيل</button>
+      <button class="btn" id="pause">⏸ إيقاف</button>
+      <button class="btn" id="stop">⏹ إنهاء</button>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="settings">
+  <div class="card">
+    <label>📐 المقاس (يُكتب في بداية كل أمر كما يفهمه vibes.ai)</label>
+    <select id="aspect"><option value="9:16">9:16 طولي (Shorts/Reels)</option><option value="16:9">16:9 عرضي</option><option value="1:1">1:1 مربع</option><option value="">بدون</option></select>
+    <label>🔁 إعادة الإرسال إذا لم يستلم الموقع الأمر (مرات)</label><input id="retries" type="number" min="0" max="10">
+    <div class="hint">لا يُعاد الإرسال أبدًا إذا ظهرت نتيجة للأمر، حتى لا يضيع رصيدك.</div>
+    <label>⏱ أقصى انتظار للنتيجة (ثوانٍ)</label><input id="timeoutSec" type="number" min="60">
+    <label>⏳ ثبات النتيجة قبل اعتبارها جاهزة (ثوانٍ)</label><input id="stableSec" type="number" min="2">
+  </div>
+  <div class="card">
+    <h2>✨ الذكاء الاصطناعي لكتابة القصص</h2>
+    <label>مفتاح Gemini (اختياري — بدونه يُستخدم كاتب مجاني)</label><input id="geminiKey" type="password" class="ltr">
+  </div>
+  <div class="hint">تُحفظ الإعدادات تلقائيًا. الملفات تُنزَّل في: التنزيلات / SawStory / اسم المجلد.</div>
+</section>
+
+<section class="page" id="log">
+  <div class="row" style="margin-bottom:10px">
+    <button class="btn primary" id="copyReport">📋 نسخ التقرير (للمطوّر)</button>
+    <button class="btn" id="clearLog">🗑 مسح السجل</button>
+  </div>
+  <div class="log" id="logBox"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="common.js"></script>
+<script src="panel.js"></script>
+</body></html>

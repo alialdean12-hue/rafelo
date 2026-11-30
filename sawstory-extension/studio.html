@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SawStory Studio</title>
+<link rel="stylesheet" href="styles.css"></head>
+<body>
+<h1><img src="icons/48.png" alt="">استوديو SawStory</h1>
+<div class="hint" style="margin-bottom:12px">اكتب فكرتك بجملة، وسأحوّلها إلى قصة كاملة مقسّمة إلى مشاهد جاهزة لـ vibes.ai.</div>
+
+<div class="card">
+  <h2>1️⃣ فكرة القصة</h2>
+  <textarea id="idea" dir="auto" style="min-height:70px" placeholder="مثال: قطة صغيرة تضيع في مدينة ممطرة وتحاول العودة إلى بيتها"></textarea>
+  <label>🧑 الشخصيات (اختياري — شخصية في كل سطر مع وصف شكلها)</label>
+  <textarea id="characters" dir="auto" style="min-height:60px" placeholder="لولو: قطة رمادية صغيرة بعينين زرقاوين ومعطف أصفر"></textarea>
+  <label>🌄 المكان (اختياري)</label><input id="setting" dir="auto" placeholder="مدينة قديمة ممطرة في الليل">
+</div>
+
+<div class="card">
+  <h2>2️⃣ الشكل</h2>
+  <div class="grid2">
+    <div><label>🎨 الأسلوب</label><select id="style"></select></div>
+    <div><label>🎭 الجو</label><select id="mood"></select></div>
+    <div><label>🎬 عدد المشاهد</label><select id="scenes"></select></div>
+    <div><label>📐 المقاس</label><select id="aspect"><option value="9:16">9:16 طولي</option><option value="16:9">16:9 عرضي</option><option value="1:1">1:1 مربع</option></select></div>
+  </div>
+</div>
+
+<div class="row">
+  <button class="btn primary" id="writeAi">✨ اكتب القصة بالذكاء الاصطناعي</button>
+  <button class="btn" id="writeTpl">📋 قالب جاهز</button>
+</div>
+<div class="spin" id="spin">✍️ جاري كتابة القصة… قد يستغرق ذلك حتى دقيقة</div>
+
+<div id="result" style="display:none;margin-top:12px">
+  <div class="card">
+    <h2 id="title">🎬</h2>
+    <label>🔒 الشكل الثابت (يُضاف كما هو لكل مشهد حتى تبقى الشخصيات متطابقة)</label>
+    <textarea id="bible" class="ltr" style="min-height:90px"></textarea>
+    <div id="sceneList"></div>
+    <div class="switch"><span>🔗 فيلم متصل: كل مشهد يكمل الفيديو السابق</span><input type="checkbox" id="chain" checked></div>
+  </div>
+  <div class="row">
+    <button class="btn ok" id="sendQueue">📤 أرسل إلى قائمة SawStory</button>
+    <button class="btn" id="saveProject">💾 حفظ المشروع</button>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2>📚 مشاريعي</h2>
+  <div id="projects" class="hint">لا توجد مشاريع محفوظة.</div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="common.js"></script>
+<script src="story.js"></script>
+<script src="studio.js"></script>
+</body></html>
