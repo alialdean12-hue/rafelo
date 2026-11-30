@@ -30,27 +30,48 @@
   function saveForm() { var o = {}; FORM.forEach(function (k) { o[k] = $(k).value; }); SS.set({ studioForm: o }); }
   FORM.forEach(function (k) { $(k).addEventListener('change', saveForm); });
 
+  function upgrade(story) {
+    // Projects saved by version 1.0 kept one combined "bible" text.
+    if (!story.characters) { story.characters = []; story.style = story.style || story.bible || ''; }
+    story.scenes.forEach(function (sc) { if (!sc.cast) sc.cast = []; });
+    return story;
+  }
+  function charsText(list) { return list.map(function (c) { return c.name + ': ' + c.look; }).join('\n'); }
+  function parseChars(text) {
+    return text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var i = l.indexOf(':');
+      return i > 0 ? { name: l.slice(0, i).trim(), look: l.slice(i + 1).trim() } : { name: l, look: '' };
+    });
+  }
+
   function show(story) {
-    current = story;
+    current = upgrade(story);
     $('result').style.display = 'block';
-    $('title').textContent = '🎬 ' + story.title;
-    $('bible').value = story.bible || '';
+    $('title').textContent = '🎬 ' + current.title;
+    $('styleLine').value = current.style || '';
+    $('chars').value = charsText(current.characters);
     var list = $('sceneList'); list.innerHTML = '';
-    story.scenes.forEach(function (s, i) {
+    current.scenes.forEach(function (s, i) {
       var d = document.createElement('div'); d.className = 'scene';
-      d.innerHTML = '<b></b><textarea></textarea>';
+      d.innerHTML = '<b></b><label>👥 من يظهر في هذا المشهد (أسماء مفصولة بفاصلة)</label><input class="cast ltr"><label>🎬 الحدث</label><textarea></textarea>';
       d.querySelector('b').textContent = '🎬 المشهد ' + (i + 1) + ': ' + String(s.summary || '').replace(/^\d+\.\s*/, '');
+      d.querySelector('.cast').value = (s.cast || []).join(', ');
       d.querySelector('textarea').value = s.prompt;
       list.appendChild(d);
     });
     $('result').scrollIntoView({ behavior: 'smooth' });
-    toast('✅ كُتبت القصة: ' + story.scenes.length + ' مشاهد');
+    toast('✅ كُتبت القصة: ' + current.scenes.length + ' مشاهد');
   }
   function collect() {
     if (!current) return null;
-    var prompts = Array.prototype.map.call(document.querySelectorAll('#sceneList textarea'), function (t) { return t.value.replace(/\s+/g, ' ').trim(); });
-    current.scenes.forEach(function (s, i) { s.prompt = prompts[i] || s.prompt; });
-    current.bible = $('bible').value.replace(/\s+/g, ' ').trim();
+    var boxes = document.querySelectorAll('#sceneList .scene');
+    current.scenes.forEach(function (s, i) {
+      var b = boxes[i]; if (!b) return;
+      s.prompt = b.querySelector('textarea').value.replace(/\s+/g, ' ').trim() || s.prompt;
+      s.cast = b.querySelector('.cast').value.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    });
+    current.style = $('styleLine').value.replace(/\s+/g, ' ').trim();
+    current.characters = parseChars($('chars').value);
     return current;
   }
 
@@ -82,7 +103,7 @@
 
   $('sendQueue').onclick = async function () {
     var st = collect(); if (!st) return;
-    var draft = st.scenes.map(function (s) { return st.bible ? s.prompt + ' ' + st.bible : s.prompt; }).join('\n\n');
+    var draft = Story.compose(st, $('chain').checked).join('\n\n');
     var old = (await SS.get('draft')).draft;
     if (old && old.trim() && !confirm('سيتم استبدال الأوامر الحالية في قائمة SawStory بمشاهد هذه القصة. هل تتابع؟')) return;
     await SS.set({ draft: draft, job: null });
