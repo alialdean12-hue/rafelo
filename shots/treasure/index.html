@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
 /* ------------------------------------------------------------------ utils */
-const V3 = THREE.Vector3, TAU = Math.PI * 2, DUR = 15, FPS = 24, W = 720, H = 1280;
+const V3 = THREE.Vector3, TAU = Math.PI * 2, DUR = 18, FPS = 24, W = 720, H = 1280;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -346,14 +346,14 @@ const shovel = new THREE.Group(); scene.add(shovel);
   shovel.rotation.set(0.25, face, -0.2);
 }
 const lid = new THREE.Group();
-let chestLight, glow, sparkles;
+let chestLight, glow, sparkles, hole, pile, chestBase;
 {
-  chestGroup.position.copy(XSPOT).add(new V3(0, -0.12, 0)); chestGroup.rotation.y = face;
+  chestGroup.position.copy(XSPOT).add(new V3(0, -0.12, 0)); chestGroup.rotation.y = face; chestBase = chestGroup.position.y;
   // hole and sand pile
   const holeC = mk(128, 128), hg = holeC.getContext('2d'), gr = hg.createRadialGradient(64, 64, 10, 64, 64, 64);
   gr.addColorStop(0, 'rgba(40,26,12,0.95)'); gr.addColorStop(0.6, 'rgba(70,50,28,0.7)'); gr.addColorStop(1, 'rgba(90,70,40,0)'); hg.fillStyle = gr; hg.fillRect(0, 0, 128, 128);
-  const hole = add(new THREE.CircleGeometry(1.4, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex(holeC, true), transparent: true, depthWrite: false, roughness: 1 }), chestGroup, false); hole.position.y = 0.13;
-  const pile = add(new THREE.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.95, bumpMap: sandBump, bumpScale: 0.8 }), chestGroup);
+  hole = add(new THREE.CircleGeometry(1.4, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex(holeC, true), transparent: true, depthWrite: false, roughness: 1 }), chestGroup, false); hole.position.y = 0.13;
+  pile = add(new THREE.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.95, bumpMap: sandBump, bumpScale: 0.8 }), chestGroup);
   pile.scale.set(0.8, 0.35, 0.6); pile.position.set(-1.9, 0.0, -1.0);
   // chest body with iron bands
   const body = new THREE.Group(); chestGroup.add(body); body.position.y = 0.32;
@@ -394,10 +394,147 @@ let chestLight, glow, sparkles;
   }));
   sparkles.frustumCulled = false; chestGroup.add(sparkles);
 }
-const T_DIG = 9.0;
+/* ------------------------------------------------------------------ pirate */
+const T_WALK = 6.4, T_ARRIVE = 9.0, T_DIG = 9.25, T_DUG = 12.9, T_OPEN0 = 13.4, T_OPEN1 = 14.8, DIG_CYCLE = 1.1;
+const P_DIG = XSPOT.clone().addScaledVector(SIDE, 1.05); P_DIG.y = islandH(P_DIG.x, P_DIG.z);
+const P_START = P_DIG.clone().addScaledVector(U, 5.5);
+const std = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+const PM = { coat: std(0x5a1510, 0.8), trousers: std(0x2a2830, 0.9), boot: std(0x15110e, 0.45), skin: std(0xb57d5c, 0.65), beard: std(0x1a110b, 0.95), hat: std(0x151010, 0.85), belt: std(0x3a2614, 0.55), shirt: std(0xd8cfbd, 0.9), black: std(0x050505, 0.6) };
+function makeShovel() {
+  const s = new THREE.Group();
+  add(new THREE.CylinderGeometry(0.025, 0.03, 1.25, 8), darkWood, s).position.y = 0.62;
+  add(new THREE.BoxGeometry(0.22, 0.045, 0.045), darkWood, s).position.y = 1.25;
+  const b = add(new THREE.BoxGeometry(0.24, 0.32, 0.02), ironMat, s); b.position.y = -0.1;
+  return s;
+}
+const pirate = new THREE.Group(); scene.add(pirate);
+const J = {};
+{
+  const limb = (r, seg, mat, parent) => { const g = new THREE.CapsuleGeometry(r, Math.max(0.01, seg - r), 4, 10); g.translate(0, -seg / 2, 0); return add(g, mat, parent); };
+  const joint = (name, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); J[name] = g; return g; };
+  const hips = joint('hips', pirate, 0, 0.95, 0);
+  add(new THREE.SphereGeometry(1, 14, 10), PM.trousers, hips).scale.set(0.17, 0.12, 0.12);
+  for (const [s, x] of [['L', 0.1], ['R', -0.1]]) {
+    const th = joint('thigh' + s, hips, x, -0.02, 0); limb(0.075, 0.44, PM.trousers, th);
+    const kn = joint('knee' + s, th, 0, -0.44, 0); limb(0.078, 0.44, PM.boot, kn);
+    add(new THREE.CylinderGeometry(0.095, 0.085, 0.1, 12), PM.boot, kn).position.y = -0.04;   // boot cuff
+    add(new THREE.BoxGeometry(0.11, 0.07, 0.25), PM.boot, kn).position.set(0, -0.475, 0.05);
+  }
+  const spine = joint('spine', hips, 0, 0.02, 0);
+  const torso = add(new THREE.CapsuleGeometry(0.165, 0.34, 4, 12), PM.coat, spine); torso.position.y = 0.27; torso.scale.z = 0.78;
+  add(new THREE.BoxGeometry(0.12, 0.22, 0.02), PM.shirt, spine).position.set(0, 0.38, 0.125);
+  add(new THREE.CylinderGeometry(0.168, 0.168, 0.07, 16), PM.belt, spine).position.y = 0.06;
+  add(new THREE.BoxGeometry(0.07, 0.06, 0.02), goldMat, spine).position.set(0, 0.06, 0.135);
+  const skirt = add(new THREE.CylinderGeometry(0.17, 0.25, 0.42, 14, 1, true), PM.coat, spine); skirt.position.y = -0.17; skirt.material = PM.coat.clone(); skirt.material.side = THREE.DoubleSide;
+  // sash across the chest
+  const sash = add(new THREE.BoxGeometry(0.06, 0.5, 0.25), std(0x8a6a20, 0.7), spine); sash.position.set(0, 0.3, 0.02); sash.rotation.z = 0.6; sash.scale.z = 1.08;
+  const neck = joint('neck', spine, 0, 0.52, 0);
+  add(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10), PM.skin, neck).position.y = 0.03;
+  add(new THREE.SphereGeometry(0.115, 18, 14), PM.skin, neck).position.y = 0.15;
+  const beard = add(new THREE.SphereGeometry(0.1, 14, 10), PM.beard, neck); beard.position.set(0, 0.08, 0.045); beard.scale.set(1.05, 1.15, 0.8);
+  add(new THREE.SphereGeometry(0.022, 8, 6), PM.skin, neck).position.set(0, 0.155, 0.112);
+  add(new THREE.BoxGeometry(0.055, 0.04, 0.02), PM.black, neck).position.set(-0.042, 0.18, 0.1);           // eye patch
+  add(new THREE.TorusGeometry(0.118, 0.006, 4, 24), PM.black, neck).position.y = 0.19;                     // patch strap
+  add(new THREE.SphereGeometry(0.014, 6, 6), PM.black, neck).position.set(0.042, 0.18, 0.103);              // eye
+  add(new THREE.TorusGeometry(0.02, 0.004, 4, 10), goldMat, neck).position.set(0.115, 0.13, 0);              // earring
+  const hat = new THREE.Group(); hat.position.y = 0.25; neck.add(hat);
+  add(new THREE.CylinderGeometry(0.24, 0.22, 0.05, 3), PM.hat, hat).scale.set(1, 1, 1.1);
+  add(new THREE.CylinderGeometry(0.115, 0.125, 0.12, 14), PM.hat, hat).position.y = 0.07;
+  add(new THREE.CylinderGeometry(0.245, 0.245, 0.012, 3), goldMat, hat).position.y = 0.03;
+  for (const [s, x, sz] of [['L', 0.205, 1], ['R', -0.205, -1]]) {
+    const sh = joint('shoulder' + s, spine, x, 0.47, 0); limb(0.062, 0.3, PM.coat, sh);
+    const el = joint('elbow' + s, sh, 0, -0.3, 0); limb(0.054, 0.26, PM.coat, el);
+    add(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 10), PM.shirt, el).position.y = -0.23;
+    add(new THREE.SphereGeometry(0.048, 10, 8), PM.skin, el).position.y = -0.3;
+    J['hand' + s] = joint('hand' + s, el, 0, -0.3, 0);
+  }
+  pirate.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+const shovelCarry = makeShovel(); J.spine.add(shovelCarry);
+shovelCarry.rotation.x = 2.1; shovelCarry.position.set(-0.2, 0.82, -0.52);
+const shovelDig = makeShovel(); J.handR.add(shovelDig); shovelDig.position.y = -0.62;
+shovel.position.copy(XSPOT).addScaledVector(SIDE, 1.7).addScaledVector(U, -0.5); shovel.position.y = islandH(shovel.position.x, shovel.position.z) - 0.15; shovel.rotation.set(0.2, face, -0.15);
+
+// poses: joint -> [rx, ry, rz]
+const POSE_KEYS = ['spine', 'neck', 'thighL', 'thighR', 'kneeL', 'kneeR', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR'];
+const P = (o) => Object.assign({ hy: 0.95, spine: [0, 0, 0], neck: [0, 0, 0], thighL: [0, 0, 0], thighR: [0, 0, 0], kneeL: [0, 0, 0], kneeR: [0, 0, 0], shoulderL: [0, 0, 0.12], shoulderR: [0, 0, -0.12], elbowL: [-0.2, 0, 0], elbowR: [-0.2, 0, 0] }, o);
+const DIG_KEYS = [
+  [0.0, P({ hy: 0.9, spine: [0.3, 0, 0], thighL: [-0.4, 0, 0], kneeL: [0.45, 0, 0], thighR: [0.2, 0, 0], kneeR: [0.3, 0, 0], shoulderL: [-1.5, 0, 0.35], shoulderR: [-1.3, 0, -0.1], elbowL: [-0.5, 0, 0], elbowR: [-0.2, 0, 0] })],
+  [0.35, P({ hy: 0.83, spine: [0.8, 0, 0], neck: [-0.4, 0, 0], thighL: [-0.6, 0, 0], kneeL: [0.8, 0, 0], thighR: [0.1, 0, 0], kneeR: [0.6, 0, 0], shoulderL: [-0.55, 0, 0.3], shoulderR: [-0.45, 0, -0.1], elbowL: [-0.4, 0, 0], elbowR: [-0.1, 0, 0] })],
+  [0.6, P({ hy: 0.86, spine: [0.62, 0, 0], neck: [-0.3, 0, 0], thighL: [-0.5, 0, 0], kneeL: [0.6, 0, 0], thighR: [0.15, 0, 0], kneeR: [0.45, 0, 0], shoulderL: [-0.85, 0, 0.35], shoulderR: [-0.9, 0, -0.1], elbowL: [-0.7, 0, 0], elbowR: [-0.5, 0, 0] })],
+  [0.8, P({ hy: 0.92, spine: [0.3, -0.7, 0], neck: [0, 0.3, 0], thighL: [-0.3, 0, 0], kneeL: [0.3, 0, 0], thighR: [0.15, 0, 0], kneeR: [0.2, 0, 0], shoulderL: [-1.7, 0, 0.4], shoulderR: [-1.6, 0, -0.3], elbowL: [-0.4, 0, 0], elbowR: [-0.2, 0, 0] })],
+  [1.0, null],
+];
+DIG_KEYS[4][1] = DIG_KEYS[0][1];
+function blendPose(a, b, k) { const o = { hy: lerp(a.hy, b.hy, k) }; for (const n of POSE_KEYS) o[n] = a[n].map((v, i) => lerp(v, b[n][i], k)); return o; }
+function digPose(s) { for (let i = 0; i < DIG_KEYS.length - 1; i++) { const [s0, a] = DIG_KEYS[i], [s1, b] = DIG_KEYS[i + 1]; if (s <= s1) return blendPose(a, b, smooth(0, 1, (s - s0) / (s1 - s0))); } return DIG_KEYS[0][1]; }
+function walkPose(ph, carry) {
+  const s = Math.sin(ph), c = Math.cos(ph);
+  return P({ hy: 0.95 + 0.025 * Math.abs(c) - 0.02, spine: [0.08, 0.06 * s, 0], thighL: [-0.5 * s, 0, 0], thighR: [0.5 * s, 0, 0], kneeL: [0.15 + 0.7 * Math.max(0, c), 0, 0], kneeR: [0.15 + 0.7 * Math.max(0, -c), 0, 0],
+    shoulderL: [0.45 * s, 0, 0.12], shoulderR: carry ? [-0.75, 0, -0.05] : [-0.45 * s, 0, -0.12], elbowL: [-0.3, 0, 0], elbowR: carry ? [-0.9, 0, 0] : [-0.3, 0, 0] });
+}
+function applyPose(p) { J.hips.position.y = p.hy; for (const n of POSE_KEYS) J[n].rotation.set(p[n][0], p[n][1], p[n][2]); }
+const yawTo = d => Math.atan2(d.x, d.z);
+const _pv = new V3();
+function updatePirate(t) {
+  shovelCarry.visible = t < T_ARRIVE + 0.1; shovelDig.visible = t >= T_ARRIVE + 0.1 && t < T_DUG + 0.1; shovel.visible = t >= T_DUG + 0.1;
+  if (t < T_WALK) {   // aboard, steadying himself with the boat's motion
+    boat.updateMatrixWorld(true);
+    pirate.position.copy(boat.localToWorld(_pv.set(-0.3, 0.58, 0.42)));
+    pirate.quaternion.copy(boat.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2 - 0.3));
+    applyPose(P({ hy: 0.93, spine: [0.05, 0, 0.04 * Math.sin(t * 1.3)], thighL: [-0.15, 0, 0.08], thighR: [0.15, 0, -0.08], kneeL: [0.15, 0, 0], kneeR: [0.15, 0, 0], shoulderL: [-0.2, 0, 0.5], elbowL: [-1.4, 0, 0], shoulderR: [-0.75, 0, -0.05], elbowR: [-0.9, 0, 0], neck: [0, -0.2, 0] }));
+    return;
+  }
+  pirate.quaternion.identity();
+  if (t < T_ARRIVE) {  // stride up the beach to the X
+    const k = (t - T_WALK) / (T_ARRIVE - T_WALK), e = k < 0.12 ? k * k / 0.24 : k - 0.06;
+    const pos = P_START.clone().lerp(P_DIG, e / 0.94); pos.y = islandH(pos.x, pos.z);
+    pirate.position.copy(pos); pirate.rotation.y = yawTo(U.clone().negate());
+    applyPose(walkPose((t - T_WALK) * 8.2, true));
+    return;
+  }
+  pirate.position.copy(P_DIG);
+  const face = yawTo(U.clone().negate()), toHole = yawTo(SIDE.clone().negate());
+  pirate.rotation.y = lerp(face, toHole + (toHole - face > Math.PI ? -TAU : toHole - face < -Math.PI ? TAU : 0), smooth(T_ARRIVE, T_DIG, t));
+  if (t < T_DUG) {
+    const s = t < T_DIG ? 0 : ((t - T_DIG) / DIG_CYCLE) % 1;
+    applyPose(t < T_DIG ? blendPose(walkPose(0, false), digPose(0), smooth(T_ARRIVE, T_DIG, t)) : digPose(s));
+    return;
+  }
+  // straighten up, then throw both arms up as the lid opens
+  const up = smooth(T_OPEN0 + 0.4, T_OPEN0 + 0.9, t), hop = Math.max(0, Math.sin((t - T_OPEN0 - 0.9) * 7)) * 0.05 * up;
+  const stand = blendPose(digPose(0.6), P({ spine: [0.25, 0, 0], neck: [-0.35, 0, 0], shoulderL: [-0.3, 0, 0.15], shoulderR: [-0.3, 0, -0.15], elbowL: [-0.6, 0, 0], elbowR: [-0.6, 0, 0], kneeL: [0.2, 0, 0], kneeR: [0.2, 0, 0], thighL: [-0.15, 0, 0], thighR: [-0.05, 0, 0] }), smooth(T_DUG, T_DUG + 0.4, t));
+  applyPose(blendPose(stand, P({ hy: 0.95 + hop, spine: [-0.1, 0, 0], neck: [-0.2, 0, 0], shoulderL: [-2.9, 0, 0.35], shoulderR: [-2.9, 0, -0.35], elbowL: [-0.3, 0, 0], elbowR: [-0.3, 0, 0] }), up));
+}
+
+/* --------------------------------------------------------- sand particles */
+const SAND_N = 4 * 40, sGeo = new THREE.BufferGeometry(), sandPos = new Float32Array(SAND_N * 3);
+sGeo.setAttribute('position', new THREE.BufferAttribute(sandPos, 3));
+const sandPts = new THREE.Points(sGeo, new THREE.PointsMaterial({ color: 0xb8975e, size: 0.05, sizeAttenuation: true }));
+sandPts.frustumCulled = false; scene.add(sandPts);
+const sandSeeds = (() => { const r = rng(55); return Array.from({ length: SAND_N }, () => [r() - 0.5, r(), r() - 0.5, r()]); })();
+function updateSand(t) {
+  const pileW = new V3(); pile.getWorldPosition(pileW);
+  const from = XSPOT.clone().addScaledVector(SIDE, 0.35); from.y += 0.25;
+  const dir = pileW.clone().sub(from); dir.y = 0; const D = dir.length(); dir.normalize();
+  for (let i = 0; i < SAND_N; i++) {
+    const n = Math.floor(i / 40), tt = T_DIG + (n + 0.8) * DIG_CYCLE, a = t - tt, sd = sandSeeds[i];
+    if (a < 0 || a > 0.9 || tt > T_DUG) { sandPos.set([0, -50, 0], i * 3); continue; }
+    const v = D / 0.75 * (0.7 + 0.5 * sd[1]), vy = 2.2 + 1.5 * sd[3];
+    const p = from.clone().addScaledVector(dir, v * a).add(new V3(sd[0] * 0.6 * a, vy * a - 4.9 * a * a, sd[2] * 0.6 * a));
+    if (p.y < islandH(p.x, p.z)) p.y = -50;
+    sandPos.set([p.x, p.y, p.z], i * 3);
+  }
+  sGeo.attributes.position.needsUpdate = true;
+}
+
 function updateTreasure(t) {
-  const dug = t >= T_DIG; markGroup.visible = !dug; chestGroup.visible = dug;
-  const k = smooth(9.7, 11.2, t);
+  const d = smooth(T_DIG, T_DUG, t);
+  markGroup.visible = t < T_DIG + 0.6; chestGroup.visible = t >= T_DIG;
+  chestGroup.position.y = chestBase - 0.8 * (1 - smooth(T_DIG + 1.4, T_DUG, t));
+  hole.position.y = 0.13 + 0.8 * (1 - smooth(T_DIG + 1.4, T_DUG, t)); hole.scale.setScalar(lerp(0.35, 1, d));
+  pile.scale.set(0.8 * lerp(0.2, 1, d), 0.35 * lerp(0.15, 1, d), 0.6 * lerp(0.2, 1, d));
+  const k = smooth(T_OPEN0, T_OPEN1, t);
   lid.rotation.x = -1.95 * easeIO(k);
   chestLight.intensity = 4 * k; glow.material.opacity = 0.8 * k; glow.scale.setScalar(1.6 + 0.9 * k + 0.05 * Math.sin(t * 9));
   sparkles.material.uniforms.uT.value = t; sparkles.material.uniforms.uK.value = k;
@@ -413,13 +550,17 @@ const SHOTS = [
   { end: 6.4, half: 14, cam(k, t) { // 2: tracking alongside as the boat runs up the beach
       const p = boat.position.clone().addScaledVector(SIDE, lerp(6.5, 5.0, k)).addScaledVector(U, lerp(6.0, 4.5, k)); p.y = surf(p.x, p.z, t) + 1.3;
       tgt.copy(boat.position).addScaledVector(U, -2.0).add(new V3(0, 1.6, 0)); return p; } },
-  { end: T_DIG, half: 8, cam(k, t) { // 3: low dolly over the sand to the X and the shovel
-      const p = U.clone().multiplyScalar(lerp(SHORE - 2.0, SHORE - 5.6, k)).addScaledVector(SIDE, lerp(1.4, 0.7, k)); p.y = islandH(p.x, p.z) + lerp(1.1, 1.5, k);
-      tgt.copy(XSPOT).add(new V3(0, 0.15, 0)); return p; } },
-  { end: 12.6, half: 5, cam(k) { // 4: push in as the chest opens
-      const p = XSPOT.clone().addScaledVector(U, lerp(2.6, 1.5, k)).addScaledVector(SIDE, lerp(0.6, 0.2, k)); p.y = XSPOT.y + lerp(0.95, 1.45, k);
-      tgt.copy(XSPOT).add(new V3(0, lerp(0.45, 0.55, k), 0)); return p; } },
-  { end: DUR, half: 34, cam(k) { // 5: crane up and away: the island, the beached boat, the glow
+  { end: T_ARRIVE + 0.2, half: 9, cam(k, t) { // 3: the pirate strides up the beach toward camera, boat behind him
+      const p = pirate.position.clone().addScaledVector(U, -3.4).addScaledVector(SIDE, lerp(2.6, 2.0, k)); p.y = islandH(p.x, p.z) + 1.15;
+      tgt.copy(pirate.position).add(new V3(0, 1.05, 0)); return p; } },
+  { end: T_DUG + 0.1, half: 6, cam(k) { // 4: slow orbit while he digs and the chest appears
+      const a = lerp(0.35, -0.25, k), dir = U.clone().multiplyScalar(Math.cos(a)).addScaledVector(SIDE, Math.sin(a) + 0.3).normalize();
+      const p = XSPOT.clone().addScaledVector(dir, lerp(4.6, 3.8, k)); p.y = XSPOT.y + lerp(1.9, 1.5, k);
+      tgt.copy(XSPOT).addScaledVector(SIDE, 0.5).add(new V3(0, 0.7, 0)); return p; } },
+  { end: 15.9, half: 5, cam(k) { // 5: low and close as the lid opens and he celebrates
+      const p = XSPOT.clone().addScaledVector(U, lerp(4.4, 3.7, k)).addScaledVector(SIDE, lerp(-0.6, -0.3, k)); p.y = XSPOT.y + lerp(1.2, 1.35, k);
+      tgt.copy(XSPOT).addScaledVector(SIDE, 0.55).add(new V3(0, lerp(0.95, 1.1, k), 0)); return p; } },
+  { end: DUR, half: 34, cam(k) { // 6: crane up and away: the island, the beached boat, the glow
       const p = XSPOT.clone().addScaledVector(U, lerp(3, 17, k)).addScaledVector(SIDE, lerp(1, 12, k)); p.y = XSPOT.y + lerp(2.0, 15, k);
       tgt.copy(XSPOT).lerp(new V3(0, 1, 0), 0.5 * k); return p; } },
 ];
@@ -428,7 +569,7 @@ function shotAt(t) { let s0 = 0; for (const s of SHOTS) { if (t < s.end) return 
 /* ------------------------------------------------------------------ frame */
 function renderAt(t) {
   seaU.uTime.value = t;
-  updateBoat(t); updateTreasure(t);
+  updateBoat(t); updateTreasure(t); updatePirate(t); updateSand(t);
   for (const p of palms) { p.crown.rotation.z = 0.03 * Math.sin(t * 0.9 + p.ph); for (const f of p.fronds) f.f.rotation.z = f.base + 0.07 * Math.sin(t * 1.7 + f.ph); }
   const { s, k } = shotAt(t);
   camera.position.copy(s.cam(k, t)); camera.lookAt(tgt);
