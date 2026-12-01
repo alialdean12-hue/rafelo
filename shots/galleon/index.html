@@ -14,20 +14,26 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);overflow:hid
 #scrub{width:100%;accent-color:var(--accent)}
 .keys{color:var(--dim);font-size:11px}
 .keys b{color:var(--fg);font-weight:500}
+button{font:inherit;color:var(--fg);background:rgba(20,16,12,.7);border:1px solid var(--line);border-radius:3px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}button:focus-visible,#frame:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:progress}#rec{color:#ff8a70}#save{color:var(--accent)}
+.hq{display:flex;gap:5px;align-items:center;color:var(--dim)}
 </style>
 
 <div id="stage">
   <div id="frame" tabindex="0">
     <canvas id="c"></canvas>
-    <div id="vig"></div>
-    <div id="hud">
-      <div class="row"><span id="tc">00:00.00 / 00:12.00</span><span class="chip" id="mode">SHOT CAM</span><span class="chip" id="state">PLAY</span></div>
-      <input id="scrub" type="range" min="0" max="12" step="0.01" value="0" aria-label="Timeline">
+        <div id="hud">
+      <div class="row"><span id="tc">00:00:00 / 00:08:00</span><span class="chip" id="mode">SHOT CAM</span><span class="chip" id="state">PLAY</span></div>
+      <input id="scrub" type="range" min="0" max="8" step="0.001" value="0" aria-label="Timeline">
+      <div class="row"><button id="rec" type="button">● Record 1080×1920</button><label class="hq"><input id="hq" type="checkbox"> High quality</label><button id="save" type="button" hidden>Save MP4</button></div>
+      <div id="msg" class="keys" aria-live="polite">Record renders all 192 frames one by one at 24 fps, then offers an MP4.</div>
       <div class="keys"><b>Space</b> play/pause · <b>←/→</b> scrub 0.25 s (<b>Shift</b> 1 s) · <b>, .</b> frame · <b>O</b> orbit · <b>C</b> shot cam · <b>H</b> hide HUD</div>
     </div>
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/build/mp4-muxer.js"></script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
 </script>
@@ -36,10 +42,17 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /* ---------------------------------------------------------------- utils */
 const V3 = THREE.Vector3, YUP = new V3(0, 1, 0), TAU = Math.PI * 2;
-const DUR = 12;
+const DUR = 8;
+const XS = -6.4;   // stern x of the hull lines
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -316,12 +329,24 @@ function flagCanvas() {
 }
 
 function seaNormalCanvas() {
-  const S = 256, c = mk(S, S), g = c.getContext('2d'), id = g.createImageData(S, S), r = rng(3);
-  const waves = []; for (let i = 0; i < 28; i++) { const kx = Math.round((r() - 0.5) * 18), ky = Math.round((r() - 0.5) * 18); if (!kx && !ky) continue; waves.push([kx, ky, r() * TAU, 1 / Math.hypot(kx, ky)]); }
+  // tileable capillary/ripple normals: many short wind-biased waves, amplitude falling with frequency
+  const S = 512, c = mk(S, S), g = c.getContext('2d'), id = g.createImageData(S, S), r = rng(3);
+  const waves = [];
+  while (waves.length < 90) {
+    const kx = Math.round((r() - 0.5) * 70), ky = Math.round((r() - 0.5) * 70), k = Math.hypot(kx, ky);
+    if (k < 3) continue;
+    const wind = 0.35 + 0.65 * Math.abs(kx / k);
+    waves.push([kx, ky, r() * TAU, wind / Math.pow(k, 1.35)]);
+  }
+  const hx = new Float32Array(S * S), hy = new Float32Array(S * S);
+  let mx = 0;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     let dx = 0, dy = 0;
     for (const [kx, ky, ph, a] of waves) { const cph = Math.cos(TAU * (kx * x / S + ky * y / S) + ph) * a; dx += cph * kx; dy += cph * ky; }
-    const n = new V3(-dx * 0.06, -dy * 0.06, 1).normalize(), o = (y * S + x) * 4;
+    hx[y * S + x] = dx; hy[y * S + x] = dy; mx = Math.max(mx, Math.abs(dx), Math.abs(dy));
+  }
+  for (let i = 0; i < S * S; i++) {
+    const n = new V3(-hx[i] / mx * 0.9, -hy[i] / mx * 0.9, 1).normalize(), o = i * 4;
     id.data[o] = (n.x * 0.5 + 0.5) * 255; id.data[o + 1] = (n.y * 0.5 + 0.5) * 255; id.data[o + 2] = (n.z * 0.5 + 0.5) * 255; id.data[o + 3] = 255;
   }
   g.putImageData(id, 0, 0);
@@ -330,53 +355,263 @@ function seaNormalCanvas() {
 
 /* --------------------------------------------------------------- renderer */
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.62;
+renderer.toneMappingExposure = 0.5;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, 9 / 16, 0.05, 9000);
-const orbitCam = new THREE.PerspectiveCamera(38, 9 / 16, 0.02, 9000);
+const VFOV = 2 * Math.atan(18 / 35) * 180 / Math.PI;      // 35 mm lens, portrait full frame
+const camera = new THREE.PerspectiveCamera(VFOV, 9 / 16, 0.3, 9000);
+const orbitCam = new THREE.PerspectiveCamera(VFOV, 9 / 16, 0.05, 9000);
 
-/* --------------------------------------------------------- sky, sun, sea */
-const sunDir = new V3(-0.62, 0.2, 0.76).normalize();
-function makeSky(scale) {
+/* ------------------------------------------------- sun, haze, sky, lights */
+// Low golden-hour sun, almost straight behind the ship as seen from the camera.
+const sunDir = new V3(-0.752, 0.122, -0.647).normalize();
+const FOG = new THREE.Color(0.46, 0.40, 0.33);        // linear HDR haze colour
+const FOG_DENSITY = 0.0042;
+const glsl3 = v => `vec3(${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)})`;
+const HAZE_GLSL = `
+  vec3 hazeColor(vec3 dir) {
+    float s = max(dot(normalize(dir), ${glsl3(sunDir)}), 0.0);
+    return vec3(${FOG.r},${FOG.g},${FOG.b}) + vec3(1.0, 0.62, 0.3) * (0.22 * pow(s, 8.0) + 0.7 * pow(s, 90.0));
+  }`;
+// Haze that brightens toward the sun, shared by every lit material and by the sky band at the horizon.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogDir;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogDir = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogDir;\n' + HAZE_GLSL +
+  '\n #ifdef FOG_EXP2\n uniform float fogDensity;\n #else\n uniform float fogNear; uniform float fogFar;\n #endif\n#endif';
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeColor(vFogDir), fogFactor );
+#endif`;
+scene.fog = new THREE.FogExp2(FOG, FOG_DENSITY);
+
+function makeSky(scale, haze) {
   const s = new Sky(); s.scale.setScalar(scale);
   const u = s.material.uniforms;
-  u.turbidity.value = 9; u.rayleigh.value = 2.6; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.86;
+  u.turbidity.value = 10; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.008; u.mieDirectionalG.value = 0.88;
   u.sunPosition.value.copy(sunDir);
+  if (haze) {
+    s.material.fragmentShader = s.material.fragmentShader
+      .replace('void main() {', HAZE_GLSL + '\nvoid main() {')
+      .replace('gl_FragColor = vec4( retColor, 1.0 );',
+        'float hz = 1.0 - smoothstep(-0.01, 0.11, direction.y);\n retColor = mix(retColor, hazeColor(direction), hz * 0.92);\n gl_FragColor = vec4( retColor, 1.0 );');
+  }
   return s;
 }
-scene.add(makeSky(4000));
+scene.add(makeSky(4000, true));
 {
   const pm = new THREE.PMREMGenerator(renderer);
-  const es = new THREE.Scene(); es.add(makeSky(50));
+  const es = new THREE.Scene(); es.add(makeSky(50, true));
   scene.environment = pm.fromScene(es, 0, 0.1, 200).texture;
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = 0.75;
 }
-scene.fog = new THREE.FogExp2(0x8a8f96, 0.0032);
 
-const sun = new THREE.DirectionalLight(0xffd6a8, 3.4);
+const sun = new THREE.DirectionalLight(0xffc98f, 4.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
-sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025;
-sun.position.copy(sunDir).multiplyScalar(60).add(new V3(0, 6, 0));
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 140 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+sun.position.copy(sunDir).multiplyScalar(70).add(new V3(0, 6, 0));
 sun.target.position.set(0, 6, 0);
 scene.add(sun, sun.target);
-scene.add(new THREE.HemisphereLight(0x9fb4c8, 0x1a1410, 0.35));
+// soft fill from the camera side so the shadowed hull keeps its detail
+const fill = new THREE.DirectionalLight(0x9fb2c8, 0.55);
+fill.position.set(30, 14, 34); scene.add(fill);
+scene.add(new THREE.HemisphereLight(0xc8b49a, 0x10202a, 0.35));
 
-const seaTex = tex(seaNormalCanvas(), false, [140, 140]);
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshPhysicalMaterial({
-  color: 0x0a2730, roughness: 0.14, metalness: 0, normalMap: seaTex, normalScale: new THREE.Vector2(0.55, 0.55),
-  clearcoat: 0.2, clearcoatRoughness: 0.2
-}));
-sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true;
-scene.add(sea);
+/* ------------------------------------------------------------------ ocean */
+const G = 9.81, SHIP_V = 1.6, PER = TAU / DUR, CHOP = 0.92;
+// [wavelength m, amplitude m, heading rad]. Swell from astern; ~1.6 m crest-to-trough.
+const WAVES = [[34, 0.46, 0.3], [21, 0.3, -0.42], [13, 0.19, 0.95], [8.5, 0.12, -0.18], [5.3, 0.075, 0.6], [3.4, 0.045, -0.95], [2.2, 0.028, 0.25], [1.4, 0.016, -0.7]]
+  .map(([L, A, ang], i, arr) => {
+    const k = TAU / L, dx = Math.cos(ang), dz = Math.sin(ang);
+    // ship-frame temporal frequency, snapped so every wave repeats exactly over the loop
+    const Om = Math.max(1, Math.round((Math.sqrt(G * k) - k * SHIP_V * dx) / PER)) * PER;
+    return { k, A, dx, dz, Om, ph: i * 1.731, Q: CHOP / (k * A * arr.length) };
+  });
+const _wp = new V3();
+function waveAt(x, z, t, out = _wp) {
+  let px = x, py = 0, pz = z;
+  for (const w of WAVES) {
+    const th = w.k * (w.dx * x + w.dz * z) - w.Om * t + w.ph, s = Math.sin(th), c = Math.cos(th);
+    px += w.Q * w.A * w.dx * c; pz += w.Q * w.A * w.dz * c; py += w.A * s;
+  }
+  return out.set(px, py, pz);
+}
+function heightAt(x, z, t) {
+  let qx = x, qz = z;
+  for (let i = 0; i < 4; i++) { const d = waveAt(qx, qz, t); qx += x - d.x; qz += z - d.z; }
+  return waveAt(qx, qz, t).y;
+}
+
+function tileNoiseCanvas(S, seed) {
+  const r = rng(seed), c = mk(S, S), g = c.getContext('2d'), id = g.createImageData(S, S);
+  const oct = [4, 8, 16, 32, 64].map(n => ({ n, v: Array.from({ length: n * n }, r) }));
+  const val = (o, x, y) => {
+    const fx = x * o.n, fy = y * o.n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), n = o.n;
+    const at = (i, j) => o.v[((j % n + n) % n) * n + ((i % n + n) % n)];
+    return lerp(lerp(at(x0, y0), at(x0 + 1, y0), sx), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), sx), sy);
+  };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0, a = 0.5, tot = 0;
+    for (const o of oct) { v += val(o, x / S, y / S) * a; tot += a; a *= 0.55; }
+    const o = (y * S + x) * 4; id.data[o] = id.data[o + 1] = id.data[o + 2] = v / tot * 255; id.data[o + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+const ripTex = tex(seaNormalCanvas(), false);
+const foamNoise = tex(tileNoiseCanvas(256, 41), false);
+
+function oceanGeo(N) {
+  const s0 = 60, R = 2940, f = u => s0 * u + R * Math.sign(u) * Math.pow(Math.abs(u), 4);
+  const n = N + 1, pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), idx = new Uint32Array(N * N * 6);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const o = (j * n + i) * 3; pos[o] = f(-1 + 2 * i / N); pos[o + 2] = f(-1 + 2 * j / N); nrm[o + 1] = 1;
+  }
+  let q = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = j * n + i, b = a + 1, d = a + n, c = d + 1;
+    idx[q++] = a; idx[q++] = d; idx[q++] = b; idx[q++] = b; idx[q++] = d; idx[q++] = c;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.boundingSphere = new THREE.Sphere(new V3(), 5000);
+  return g;
+}
+const oceanGeos = { lq: oceanGeo(384), hq: null };
+
+const oceanU = {
+  uTime: { value: 0 }, uFlow: { value: 0 },
+  uW: { value: WAVES.map(w => new THREE.Vector4(w.k * w.dx, w.k * w.dz, w.A, w.Om)) },
+  uWq: { value: WAVES.map(w => new THREE.Vector2(w.Q, w.ph)) },
+  uRip: { value: ripTex }, uFoamN: { value: foamNoise },
+  uShipInv: { value: new THREE.Matrix4() },
+  uHB: { value: new Array(33).fill(0) },
+  uSpl: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 9, 0)) },
+};
+const OCEAN_COMMON = `
+uniform float uTime; uniform float uFlow; uniform vec4 uW[8]; uniform vec2 uWq[8]; uniform mat4 uShipInv;
+varying vec3 vWP; varying vec3 vWN; varying float vJ; varying float vH;
+`;
+const oceanMat = new THREE.MeshPhysicalMaterial({ color: 0x041c22, roughness: 0.07, metalness: 0, ior: 1.333, specularIntensity: 1 });
+oceanMat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, oceanU);
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>
+${OCEAN_COMMON}
+void gerstner(vec2 xz, float fade, out vec3 P, out vec3 N, out float J) {
+  P = vec3(xz.x, 0.0, xz.y); vec3 n = vec3(0.0, 1.0, 0.0); J = 1.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 w = uW[i]; vec2 q = uWq[i];
+    float amp = w.z * (i >= 5 ? fade : 1.0);
+    float k = length(w.xy); vec2 D = w.xy / k;
+    float th = dot(w.xy, xz) - w.w * uTime + q.y, s = sin(th), c = cos(th);
+    P.x += q.x * amp * D.x * c; P.z += q.x * amp * D.y * c; P.y += amp * s;
+    float wa = k * amp;
+    n.x -= D.x * wa * c; n.z -= D.y * wa * c; n.y -= q.x * wa * s; J -= q.x * wa * s;
+  }
+  N = normalize(n);
+}`)
+    .replace('#include <beginnormal_vertex>', `
+  vec3 gP; vec3 gN; float gJ;
+  float fadeW = 1.0 - smoothstep(60.0, 220.0, length(position.xz));
+  gerstner(position.xz, fadeW, gP, gN, gJ);
+  // bow wave: water heaps up against the stem and along the forward hull
+  vec3 sl = (uShipInv * vec4(gP, 1.0)).xyz;
+  float bw = exp(-pow((sl.x - 5.6) / 1.4, 2.0)) * exp(-pow(max(abs(sl.z) - 0.6, 0.0) / 1.1, 2.0));
+  gP.y += 0.28 * bw;
+  vec3 objectNormal = gN;
+  #ifdef USE_TANGENT
+    vec3 objectTangent = vec3(1.0, 0.0, 0.0);
+  #endif`)
+    .replace('#include <begin_vertex>', `vec3 transformed = gP; vWP = gP; vWN = gN; vJ = gJ; vH = gP.y;`);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>
+${OCEAN_COMMON}
+uniform sampler2D uRip; uniform sampler2D uFoamN; uniform float uHB[33]; uniform vec4 uSpl[6];
+float gFoam = 0.0;
+float hullHalf(float x) {
+  float fx = clamp((x - (${XS.toFixed(2)})) / (${(7 - XS).toFixed(2)}), 0.0, 1.0) * 32.0;
+  int i0 = int(floor(fx)); return mix(uHB[i0], uHB[min(i0 + 1, 32)], fract(fx));
+}
+float foamField() {
+  vec2 fl = vec2(vWP.x + uFlow, vWP.z);
+  float n1 = texture2D(uFoamN, fl / 12.8).r, n2 = texture2D(uFoamN, fl / 3.2).r;
+  float nz = n1 * 0.6 + n2 * 0.4;
+  vec3 L = (uShipInv * vec4(vWP, 1.0)).xyz;
+  float hw = hullHalf(L.x);
+  float onHull = step(${(XS - 0.4).toFixed(2)}, L.x) * step(L.x, 6.4);
+  float d = abs(L.z) - hw;
+  float m = 0.0;
+  // breaking crests
+  m = max(m, smoothstep(0.62, 0.22, vJ) * smoothstep(0.0, 0.5, vH));
+  // waterline: churned water hugging the hull, strongest forward
+  m = max(m, onHull * exp(-max(d, 0.0) * mix(2.2, 1.2, smoothstep(-2.0, 5.5, L.x))) * mix(0.55, 1.0, smoothstep(-2.0, 5.5, L.x)));
+  // white bow wake: two Kelvin arms spreading aft from the stem
+  float behind = 6.2 - L.x;
+  if (behind > 0.0) {
+    float lineZ = 0.55 + 0.36 * behind, w = 0.3 + 0.05 * behind;
+    float ripple = 0.6 + 0.4 * sin(behind * 2.3 - uFlow * 2.3);
+    m = max(m, 0.85 * exp(-pow((abs(L.z) - lineZ) / w, 2.0)) * exp(-behind / 26.0) * ripple);
+    m = max(m, 0.5 * smoothstep(lineZ, 0.0, abs(L.z)) * exp(-behind / 9.0));
+  }
+  // foam trail behind the stern
+  float sb = ${XS.toFixed(2)} - L.x;
+  if (sb > 0.0) m = max(m, smoothstep(1.5 + 0.09 * sb, 0.2, abs(L.z)) * exp(-sb / 55.0) * 0.95);
+  // dolphin splash rings
+  for (int i = 0; i < 6; i++) {
+    vec4 s = uSpl[i];
+    if (s.w > 0.0) {
+      float r = length(vWP.xz - s.xy) * (0.75 + 0.5 * n2), rr = 0.2 + s.z * 0.8;
+      m = max(m, s.w * (exp(-pow((r - rr) / (0.3 + 0.25 * s.z), 2.0)) * 0.8 + exp(-r * r / 0.5) * (1.0 - smoothstep(0.0, 1.2, s.z))) * (1.0 - smoothstep(0.4, 1.6, s.z)) * smoothstep(0.35, 0.7, n2 + 0.2));
+    }
+  }
+  float lace = texture2D(uFoamN, fl / 1.6).r;
+  return smoothstep(0.45, 0.85, m * (0.3 + 0.8 * nz + 0.5 * lace));
+}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  gFoam = foamField();
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), gFoam);`)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.85, gFoam);`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec2 fl = vec2(vWP.x + uFlow, vWP.z);
+    vec2 r1 = texture2D(uRip, (fl + vec2(0.0, uTime * 0.8)) / 6.4).xy * 2.0 - 1.0;
+    vec2 r2 = texture2D(uRip, (fl + vec2(uTime * 0.4, -uTime * 0.4)) / 3.2).xy * 2.0 - 1.0;
+    float dist = length(vWP - cameraPosition);
+    float str = (0.05 + 0.22 * (1.0 - smoothstep(25.0, 260.0, dist))) * (1.0 - 0.7 * gFoam);
+    vec3 nW = normalize(vWN + vec3(r1.x + 0.7 * r2.x, 0.0, r1.y + 0.7 * r2.y) * str);
+    normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  }`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 Ld = directionalLights[0].direction;
+    vec3 Rv = reflect(-geometryViewDir, normal);
+    float gl = pow(max(dot(Rv, Ld), 0.0), 1400.0);
+    reflectedLight.directSpecular += directionalLights[0].color * gl * 60.0 * (1.0 - gFoam);
+    float back = pow(max(dot(-geometryViewDir, Ld), 0.0), 3.0);
+    reflectedLight.indirectDiffuse += directionalLights[0].color * vec3(0.05, 0.3, 0.24) * back * clamp(vH * 0.8 + 0.3, 0.0, 1.0) * 0.2 * (1.0 - gFoam);
+  }
+  #endif`);
+};
+oceanMat.customProgramCacheKey = () => 'ocean-gerstner';
+const ocean = new THREE.Mesh(oceanGeos.lq, oceanMat);
+ocean.frustumCulled = false; ocean.receiveShadow = true;
+scene.add(ocean);
 
 /* -------------------------------------------------------------- materials */
 const hullW = woodCanvases(21, '#3a2615', '150,106,64', '16,9,4', 1024, 512, 0);
@@ -406,7 +641,7 @@ function sailMaterial(t) {
   }).translucent();
 }
 // Diffuse light passing through the canvas: sun on the far side lights the near skin.
-THREE.MeshPhysicalMaterial.prototype.translucent = function (k = 0.85, col = 0xffd9a0) {
+THREE.MeshPhysicalMaterial.prototype.translucent = function (k = 0.5, col = 0xffe4c0) {
   const c = new THREE.Color(col);
   this.onBeforeCompile = sh => {
     sh.uniforms.uTrans = { value: new THREE.Vector3(c.r * k, c.g * k, c.b * k) };
@@ -547,7 +782,6 @@ const add = (geo, mat, parent = ship, cast = true) => { const m = new THREE.Mesh
 
 /* ------------------------------------------------------------------ hull */
 // Lines: s = 0 stern .. 1 stem, v = 0 keel .. 1 sheer, side = +1 starboard / -1 port.
-const XS = -6.4;
 const xBow = v => 5.6 + 1.4 * Math.pow(v, 1.6);
 const keelY = s => -2.0 + 1.1 * Math.pow(smooth(0.8, 1.0, s), 1.5);
 const sheerY = s => 2.1 + 1.3 * smooth(0.74, 1.0, s) + 2.1 * smooth(0.27, 0.22, s);
@@ -852,7 +1086,7 @@ for (const sp of sailSpecs) {
   const f = flagCanvas(), x0 = MASTS[1].x + 0.02, yT = MASTS[1].pole - 0.1;
   const mat = new THREE.MeshPhysicalMaterial({ map: f.map, alphaMap: f.alpha, alphaTest: 0.5, roughness: 0.95, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x605850) });
   addSheet((u, v, t, out) => {
-    const w = TAU * t * 24 / DUR;
+    const w = TAU * t * 16 / DUR;
     const z = 0.22 * u * Math.sin(u * 6.5 - w + v * 1.2) + 0.05 * u * Math.sin(u * 17 - 2 * w);
     return out.set(x0 + 0.05 + u * 1.75 * (1 - 0.03 * u), yT - v * 1.1 - u * u * 0.12 + 0.04 * u * Math.sin(u * 5 - w), z);
   }, 30, 18, mat);
@@ -966,38 +1200,222 @@ for (const [p, dir] of blockPts.slice(0, 24)) {
 }
 const blockCount = Math.min(24, blockPts.length);
 
-/* ------------------------------------------------------- camera + timeline */
-const controls = new OrbitControls(orbitCam, canvas);
-controls.enableDamping = true; controls.minDistance = 0.3; controls.maxDistance = 120; controls.target.set(0.5, 6, 0);
-controls.enabled = false;
-const ease = x => x * x * (3 - 2 * x);
-function shotCam(t, cam) {
-  const k = ease(clamp(t / DUR, 0, 1));
-  const tgt = new V3(0.9, lerp(7.2, 7.6, k), 0.4);
-  const az = lerp(1.12, 1.04, k), dist = lerp(40, 36.5, k);
-  cam.position.set(tgt.x + Math.cos(az) * dist, lerp(1.45, 1.8, k), tgt.z + Math.sin(az) * dist);
-  cam.lookAt(tgt);
+/* --------------------------------------------------- waterline lookup table */
+for (let i = 0; i <= 32; i++) {
+  const x = lerp(XS, 7, i / 32), h = hullAtXY(x, 0, 1);
+  oceanU.uHB.value[i] = x > xBow(h.v) + 0.05 ? 0 : Math.abs(h.p.z) + 0.06;
 }
 
-let t = 0, playing = true, orbit = false;
+/* ---------------------------------------------------------------- dolphins */
+function dolphinGeo() {
+  const L = 2.2;
+  const prof = [[0, 0], [0.0, 0.03], [0.08, 0.05], [0.2, 0.09], [0.35, 0.15], [0.5, 0.205], [0.62, 0.235], [0.74, 0.225], [0.84, 0.185], [0.9, 0.14], [0.935, 0.1], [0.955, 0.06], [0.99, 0.04], [1.0, 0.0]];
+  const body = new THREE.LatheGeometry(prof.map(([s, r]) => new THREE.Vector2(r, s * L)), 24);
+  body.rotateZ(-Math.PI / 2); body.translate(-L / 2, 0, 0); body.scale(1, 1, 0.86);
+  const parts = [body.toNonIndexed()];
+  const fin = (shape, depth, xf) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -depth / 2); xf(g); parts.push(g.index ? g.toNonIndexed() : g); };
+  const dorsal = new THREE.Shape(); dorsal.moveTo(0.2, 0); dorsal.quadraticCurveTo(0.04, 0.12, -0.13, 0.33); dorsal.quadraticCurveTo(-0.09, 0.12, -0.22, 0); dorsal.closePath();
+  fin(dorsal, 0.03, g => g.translate(0.02, 0.19, 0));
+  const fluke = new THREE.Shape(); fluke.moveTo(0.06, 0); fluke.quadraticCurveTo(-0.02, 0.18, -0.2, 0.32); fluke.quadraticCurveTo(-0.13, 0.12, -0.16, 0.0);
+  fluke.quadraticCurveTo(-0.13, -0.12, -0.2, -0.32); fluke.quadraticCurveTo(-0.02, -0.18, 0.06, 0); 
+  fin(fluke, 0.03, g => { g.rotateX(Math.PI / 2); g.translate(-L / 2 + 0.06, 0, 0); });
+  const flip = new THREE.Shape(); flip.moveTo(0.08, 0); flip.quadraticCurveTo(0.0, 0.05, -0.2, 0.06); flip.quadraticCurveTo(-0.08, -0.01, -0.06, -0.04); flip.closePath();
+  for (const s of [1, -1]) fin(flip, 0.025, g => { g.rotateX(Math.PI / 2); g.rotateX(s * 0.5); g.rotateZ(-0.35); g.translate(0.5, -0.12, s * 0.16); });
+  const geo = mergeGeometries(parts.map(g => { g.deleteAttribute('uv'); g.deleteAttribute('normal'); return g; }));
+  geo.computeVertexNormals();
+  const n = geo.attributes.normal, p = geo.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const belly = smooth(-0.15, -0.65, n.getY(i)) * smooth(-1.0, -0.6, p.getX(i));
+    const eye = Math.hypot(p.getX(i) - 0.78, p.getY(i) - 0.02, Math.abs(p.getZ(i)) - 0.15) < 0.028 ? 1 : 0;
+    const c = lerp(0.11, 0.55, belly) * (1 - eye * 0.9);
+    col[i * 3] = c; col[i * 3 + 1] = c * 1.04; col[i * 3 + 2] = c * 1.12;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+const dolphinMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.2 });
+const dGeo = dolphinGeo();
+const JUMP = { rise: 2.8, y0: -0.9, vxw: 4.2 };        // apex = y0 + rise = 1.9 m
+JUMP.vy = Math.sqrt(2 * G * JUMP.rise); JUMP.T = 2 * JUMP.vy / G;
+JUMP.eOut = (JUMP.vy - Math.sqrt(JUMP.vy ** 2 + 2 * G * JUMP.y0)) / G; JUMP.eIn = JUMP.T - JUMP.eOut;
+const DOLPHINS = [
+  { x0: 7.0, z: 7.5, t0: 1.2, roll: 0.15 },
+  { x0: 8.0, z: 4.6, t0: 3.6, roll: -0.1 },
+  { x0: 6.2, z: 10.0, t0: 5.8, roll: 0.25 },
+].map(d => { const m = add(dGeo, dolphinMat, scene); m.rotation.order = 'YZX'; return { ...d, mesh: m }; });
+const vxr = JUMP.vxw - SHIP_V;   // speed relative to the ship
+function updateDolphins(t) {
+  for (const d of DOLPHINS) {
+    const e = ((t - d.t0) % DUR + DUR) % DUR;
+    if (e > JUMP.T) { d.mesh.visible = false; continue; }
+    const x = d.x0 + vxr * e, surf = heightAt(x, d.z, t);
+    d.mesh.visible = true;
+    d.mesh.position.set(x, surf + JUMP.y0 + JUMP.vy * e - 0.5 * G * e * e, d.z);
+    d.mesh.rotation.set(d.roll * Math.sin(e * 2), 0, Math.atan2(JUMP.vy - G * e, JUMP.vxw));
+  }
+}
+
+/* ------------------------------------------------- spray and splash particles */
+const SPLASHES = DOLPHINS.flatMap((d, i) => [
+  { t: d.t0 + JUMP.eOut, x: d.x0 + vxr * JUMP.eOut, z: d.z, k: 0.7, seed: 300 + i * 2 },
+  { t: d.t0 + JUMP.eIn, x: d.x0 + vxr * JUMP.eIn, z: d.z, k: 1.0, seed: 301 + i * 2 },
+]).map(s => {
+  const r = rng(s.seed);
+  s.p = Array.from({ length: 80 }, () => {
+    const a = r() * TAU, sp = (0.4 + r() * 1.9) * s.k, up = (1.2 + r() * 3.6) * s.k * (r() < 0.25 ? 1.4 : 1);
+    return { vx: Math.cos(a) * sp + (r() - 0.3) * 1.2, vy: up, vz: Math.sin(a) * sp, size: 0.05 + r() * 0.12, life: 0.7 + r() * 0.8 };
+  });
+  return s;
+});
+const BOW = (() => {
+  const r = rng(808);
+  return Array.from({ length: 480 }, (_, i) => ({ ph: i / 480, side: i % 2 ? 1 : -1, x: 4.8 + r() * 1.6, out: 0.8 + r() * 2.2, up: 0.6 + r() * 2.4, fw: r() * 0.8, size: 0.025 + r() * 0.07 }));
+})();
+const NP = SPLASHES.length * 80 + BOW.length;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(NP * 3), pA = new Float32Array(NP), pS = new Float32Array(NP);
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute('alpha', new THREE.BufferAttribute(pA, 1));
+pGeo.setAttribute('psize', new THREE.BufferAttribute(pS, 1));
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 900 }, uCol: { value: new THREE.Color(1.6, 1.42, 1.18) } },
+  vertexShader: `attribute float alpha; attribute float psize; varying float vA; uniform float uScale;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = psize * uScale / -mv.z; vA = alpha; }`,
+  fragmentShader: `uniform vec3 uCol; varying float vA;
+    void main(){ vec2 q = gl_PointCoord - 0.5; float r = length(q); if (r > 0.5) discard; float a = smoothstep(0.5, 0.0, r) * vA; gl_FragColor = vec4(uCol * (0.8 + 0.4 * (0.5 - q.y)), a); }`,
+  transparent: true, depthWrite: false,
+});
+const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
+const _bv = new V3();
+function updateParticles(t) {
+  let n = 0;
+  const put = (x, y, z, a, s) => { pPos[n * 3] = x; pPos[n * 3 + 1] = y; pPos[n * 3 + 2] = z; pA[n] = a; pS[n] = s; n++; };
+  SPLASHES.forEach((s, si) => {
+    const age = ((t - s.t) % DUR + DUR) % DUR, base = heightAt(s.x, s.z, s.t);
+    const ring = oceanU.uSpl.value[si];
+    if (age < 1.6) ring.set(s.x - SHIP_V * age, s.z, age, s.k); else ring.w = 0;
+    for (const p of s.p) {
+      if (age > p.life) { put(0, -50, 0, 0, 0); continue; }
+      const y = base + p.vy * age - 0.5 * G * age * age;
+      put(s.x + (p.vx - SHIP_V * 0.6) * age, y, s.z + p.vz * age, y < base - 0.2 ? 0 : (1 - age / p.life) * 0.85, p.size * (1 + age));
+    }
+  });
+  const bowH = heightAt(6.0, 0, t), bob = clamp(0.6 + (ship.position.y - bowH) * 0.8 + 0.4 * Math.sin(ship.rotation.z * -20), 0.2, 1.3);
+  for (const b of BOW) {
+    const age = ((t / 1.0 + b.ph) % 1);
+    _bv.set(b.x + b.fw * age - SHIP_V * 0.8 * age, 0.15 + b.up * age - 0.5 * G * age * age, b.side * (hullAtXY(b.x, 0.2, 1).p.z + 0.15 + b.out * age));
+    ship.localToWorld(_bv);
+    put(_bv.x, _bv.y, _bv.z, (1 - age) * 0.4 * bob * (age < 0.08 ? age / 0.08 : 1), b.size * (1 + 1.5 * age));
+  }
+  pGeo.attributes.position.needsUpdate = pGeo.attributes.alpha.needsUpdate = pGeo.attributes.psize.needsUpdate = true;
+}
+
+/* --------------------------------------------------------- post-processing */
+class HazeDofPass extends Pass {
+  constructor(cam) {
+    super(); this.cam = cam;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: null }, tDepth: { value: null }, near: { value: 0 }, far: { value: 0 }, px: { value: new THREE.Vector2() }, maxR: { value: 4.5 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `#include <packing>
+        uniform sampler2D tColor; uniform sampler2D tDepth; uniform float near; uniform float far; uniform float maxR; uniform vec2 px; varying vec2 vUv;
+        float coc(vec2 uv) { float z = -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far); return smoothstep(70.0, 420.0, z); }
+        void main() {
+          vec4 base = texture2D(tColor, vUv); float c0 = coc(vUv);
+          if (c0 < 0.01) { gl_FragColor = base; return; }
+          vec3 acc = base.rgb; float ws = 1.0;
+          for (int i = 0; i < 16; i++) {
+            float a = float(i) * 2.39996, r = sqrt(float(i) + 0.5) / 4.0;
+            vec2 o = vec2(cos(a), sin(a)) * r * maxR * c0 * px;
+            float w = coc(vUv + o); acc += texture2D(tColor, vUv + o).rgb * w; ws += w;
+          }
+          gl_FragColor = vec4(acc / ws, base.a);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.fsq = new FullScreenQuad(this.mat);
+  }
+  setSize(w, h) { this.mat.uniforms.px.value.set(1 / w, 1 / h); }
+  render(r, write, read) {
+    const u = this.mat.uniforms;
+    u.tColor.value = read.texture; u.tDepth.value = read.depthTexture; u.near.value = this.cam.near; u.far.value = this.cam.far;
+    r.setRenderTarget(this.renderToScreen ? null : write); this.fsq.render(r);
+  }
+}
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uRes: { value: new THREE.Vector2(1080, 1920) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform vec2 uRes; varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(c, c * vec3(1.05, 0.995, 0.9), smoothstep(0.25, 0.95, l));
+      c = mix(c, c * vec3(0.96, 1.0, 1.03) + vec3(0.004, 0.006, 0.008), 1.0 - smoothstep(0.0, 0.3, l));
+      vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y;
+      c *= mix(0.74, 1.0, smoothstep(0.78, 0.22, length(q)));
+      c += (h(floor(vUv * uRes)) - 0.5) * 0.04 * (1.0 - 0.6 * l);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.UnsignedIntType;
+const composer = new EffectComposer(renderer, rt);
+const renderPass = new RenderPass(scene, camera);
+const dofPass = new HazeDofPass(camera);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.24, 0.45, 2.2);
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(renderPass); composer.addPass(dofPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(gradePass);
+
+/* ------------------------------------------------------- camera + timeline */
+const controls = new OrbitControls(orbitCam, canvas);
+controls.enableDamping = true; controls.minDistance = 0.3; controls.maxDistance = 160; controls.target.set(0.5, 6, 0);
+controls.enabled = false;
+const easeIO = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const _tg = new V3();
+function shotCam(t, cam) {
+  const k = easeIO(clamp(t / DUR, 0, 1));
+  // camera boat: low over the water, rides the swell, slow pan right with a push-in
+  const x = lerp(15.8, 14.6, k), z = lerp(21.0, 18.9, k);
+  const h = heightAt(x, z, t);
+  cam.position.set(x, Math.max(1.25 + 0.55 * h, h + 0.75), z);
+  _tg.set(lerp(-1.2, 4.2, k), lerp(6.5, 6.8, k) + 0.25 * h, 0);
+  cam.lookAt(_tg);
+  cam.rotateZ(0.012 * Math.sin(TAU * t * 2 / DUR));
+}
+
+function updateShip(t) {
+  const tl = t - 0.25;  // the hull lags the water slightly
+  const hB = heightAt(5.2, 0, tl), hS = heightAt(-5.2, 0, tl), hP = heightAt(0, -1.9, tl), hSt = heightAt(0, 1.9, tl), hC = heightAt(0, 0, t);
+  ship.position.y = 0.45 * hC + 0.1375 * (hB + hS + hP + hSt) - 0.06;
+  ship.rotation.z = Math.atan2(hB - hS, 10.4) * 0.75;
+  ship.rotation.x = -Math.atan2(hSt - hP, 3.8) * 0.55;
+  ship.updateMatrixWorld(true);
+  oceanU.uShipInv.value.copy(ship.matrixWorld).invert();
+}
+
+let t = 0, playing = true, orbit = false, recording = false, frameNo = 0;
 const $ = id => document.getElementById(id);
 const scrub = $('scrub'), tc = $('tc'), modeEl = $('mode'), stateEl = $('state'), hud = $('hud'), frame = $('frame');
-const fmt = x => { const s = Math.floor(x), cs = Math.floor((x - s) * 100); return `00:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`; };
+const recBtn = $('rec'), hqBox = $('hq'), saveBtn = $('save'), msg = $('msg');
+const fmt = x => { const s = Math.floor(x), f = Math.floor((x - s) * 24); return `00:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`; };
 function setT(x) { t = ((x % DUR) + DUR) % DUR; }
 function setOrbit(on) {
   orbit = on; controls.enabled = on;
-  if (on) { orbitCam.position.copy(camera.position); orbitCam.quaternion.copy(camera.quaternion); controls.target.set(0.8, 6.5, 0); controls.update(); }
+  if (on) { orbitCam.position.copy(camera.position); orbitCam.quaternion.copy(camera.quaternion); controls.target.set(1.5, 6.0, 0); controls.update(); }
+  renderPass.camera = dofPass.cam = on ? orbitCam : camera;
   modeEl.textContent = on ? 'ORBIT' : 'SHOT CAM';
 }
 addEventListener('keydown', e => {
+  if (recording) return;
   if (e.target === scrub && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) e.preventDefault();
   const step = e.shiftKey ? 1 : 0.25;
   switch (e.key) {
     case ' ': e.preventDefault(); playing = !playing; break;
     case 'ArrowLeft': e.preventDefault(); setT(t - step); break;
     case 'ArrowRight': e.preventDefault(); setT(t + step); break;
-    case ',': playing = false; setT(t - 1 / 24); break;
-    case '.': playing = false; setT(t + 1 / 24); break;
+    case ',': playing = false; setT(Math.round(t * 24 - 1) / 24); break;
+    case '.': playing = false; setT(Math.round(t * 24 + 1) / 24); break;
     case 'o': case 'O': setOrbit(!orbit); break;
     case 'c': case 'C': setOrbit(false); break;
     case 'h': case 'H': hud.hidden = !hud.hidden; break;
@@ -1005,37 +1423,124 @@ addEventListener('keydown', e => {
   }
 });
 scrub.addEventListener('input', () => { playing = false; setT(+scrub.value); });
-frame.addEventListener('pointerdown', () => frame.focus());
+frame.addEventListener('pointerdown', e => { if (!e.target.closest('#hud')) frame.focus(); });
 
+let viewW = 0, viewH = 0;
+function setRenderSize(w, h, pr) {
+  renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr); composer.setSize(w, h);
+  gradePass.uniforms.uRes.value.set(w * pr, h * pr);
+}
 function resize() {
   let h = innerHeight, w = h * 9 / 16;
   if (w > innerWidth) { w = innerWidth; h = w * 16 / 9; }
   frame.style.width = w + 'px'; frame.style.height = h + 'px';
-  renderer.setSize(w, h, false);
+  viewW = w; viewH = h;
+  if (!recording) setRenderSize(w, h, Math.min(devicePixelRatio, 1.5));
 }
 addEventListener('resize', resize); resize();
 
-function updateScene(t) {
-  ship.position.y = 0.07 * per(t, 2);
-  ship.rotation.x = 0.022 * per(t, 1);            // roll
-  ship.rotation.z = 0.011 * per(t + 0.8, 3);      // pitch
-  for (const s of sheets) s.update(t);
-  seaTex.offset.set(t * 0.004, t * 0.0025);
+function applyQuality(hq) {
+  if (hq && !oceanGeos.hq) oceanGeos.hq = oceanGeo(1024);
+  ocean.geometry = hq ? oceanGeos.hq : oceanGeos.lq;
+  const sz = hq ? 4096 : 2048;
+  if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); sun.shadow.map?.dispose(); sun.shadow.map = null; }
 }
 
-const clock = new THREE.Clock();
-function loop() {
-  const dt = Math.min(clock.getDelta(), 0.1);
-  if (playing) setT(t + dt);
+function updateScene(t) {
+  updateShip(t);
+  for (const s of sheets) s.update(t);
+  oceanU.uTime.value = t; oceanU.uFlow.value = SHIP_V * t;
+  updateDolphins(t);
+  updateParticles(t);
+}
+function renderAt(t, seed) {
   updateScene(t);
   shotCam(t, camera);
   if (orbit) controls.update();
-  renderer.render(scene, orbit ? orbitCam : camera);
-  tc.textContent = `${fmt(t)} / 00:12.00`;
-  stateEl.textContent = playing ? 'PLAY' : 'PAUSED';
-  if (document.activeElement !== scrub) scrub.value = t.toFixed(2);
-  requestAnimationFrame(loop);
+  gradePass.uniforms.uSeed.value = seed % 97;
+  composer.render();
 }
-window.__galleon = { setT, pause: () => (playing = false), blocks: blockCount, ropes: ropes.length, setOrbit, orbitCam, controls };
+
+/* ----------------------------------------------------------------- export */
+let downloads = null, lastVideo = null;
+(async () => { try { downloads = (await window.claude?.use?.('downloads')) ?? null; } catch { downloads = null; } })();
+const say = s => { msg.textContent = s; };
+async function pickCodec(W, H) {
+  if (!('VideoEncoder' in window)) return null;
+  for (const [codec, mux] of [['avc1.640033', 'avc'], ['avc1.4d0033', 'avc'], ['vp09.00.41.08', 'vp9'], ['av01.0.09M.08', 'av1']]) {
+    const cfg = { codec, width: W, height: H, bitrate: 24e6, framerate: 24 };
+    if (mux === 'avc') cfg.avc = { format: 'avc' };
+    try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch { }
+  }
+  return null;
+}
+async function record(limit) {
+  if (recording) return;
+  const W = 1080, H = 1920, FPS = 24, N = Math.min(DUR * FPS, limit || Infinity);
+  const pick = await pickCodec(W, H);
+  if (!pick) { say('This browser cannot encode video. Use a current Chrome, Edge, Safari 17+ or Firefox 130+.'); return; }
+  recording = true; recBtn.disabled = true; saveBtn.hidden = true; lastVideo = null;
+  const wasPlaying = playing, wasOrbit = orbit, keepT = t;
+  playing = false; if (orbit) setOrbit(false);
+  applyQuality(hqBox.checked);
+  setRenderSize(W, H, 1);
+  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: pick.mux, width: W, height: H, frameRate: FPS }, fastStart: 'in-memory' });
+  let encErr = null;
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { encErr = e; } });
+  enc.configure(pick.cfg);
+  const t0 = performance.now();
+  try {
+    for (let i = 0; i < N; i++) {
+      if (encErr) throw encErr;
+      renderAt(i / FPS, i);
+      const vf = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      enc.encode(vf, { keyFrame: i % FPS === 0 }); vf.close();
+      while (enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
+      say(`Rendering frame ${i + 1} / ${N} at ${W}×${H}${hqBox.checked ? ', high quality' : ''}`);
+      tc.textContent = fmt(i / FPS) + ' / 00:08:00'; scrub.value = (i / FPS).toFixed(3);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    await enc.flush(); muxer.finalize();
+    lastVideo = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const mb = (lastVideo.size / 1048576).toFixed(1);
+    say(`Done: ${N} frames, 24 fps, ${pick.mux.toUpperCase()} in MP4, ${mb} MB, rendered in ${((performance.now() - t0) / 1000).toFixed(0)} s.`);
+    saveBtn.textContent = `Save MP4 (${mb} MB)`; saveBtn.hidden = false;
+  } catch (e) {
+    say('Recording failed: ' + (e?.message || e));
+  } finally {
+    try { enc.close(); } catch { }
+    recording = false; recBtn.disabled = false;
+    applyQuality(false);
+    resize();
+    setT(keepT); playing = wasPlaying; if (wasOrbit) setOrbit(true);
+  }
+}
+saveBtn.addEventListener('click', async () => {
+  if (!lastVideo) return;
+  const filename = 'galleon-shot-1080x1920-24fps.mp4';
+  if (downloads) {
+    try { await downloads.save({ filename, data: lastVideo }); say('Saved ' + filename); }
+    catch (e) { say(e?.code === 'declined' ? 'Save cancelled.' : `Could not save the file (${e?.code || e}).`); }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(lastVideo); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+});
+recBtn.addEventListener('click', () => record());
+
+/* ------------------------------------------------------------------- loop */
+const clock = new THREE.Clock();
+function loop() {
+  requestAnimationFrame(loop);
+  if (recording) return;
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (playing) setT(t + dt);
+  renderAt(t, frameNo++);
+  tc.textContent = `${fmt(t)} / 00:08:00`;
+  stateEl.textContent = playing ? 'PLAY' : 'PAUSED';
+  if (document.activeElement !== scrub) scrub.value = t.toFixed(3);
+}
+window.__galleon = { setT, pause: () => (playing = false), blocks: blockCount, ropes: ropes.length, setOrbit, orbitCam, controls, record, applyQuality, heightAt, get last() { return lastVideo; } };
 loop();
 </script>
